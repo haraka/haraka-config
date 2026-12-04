@@ -98,6 +98,8 @@ import config from '@haraka/config'
 const smtp = config.get('smtp.ini')
 ```
 
+The config directory is chosen when the module loads, from `HARAKA` and `NODE_ENV`. Static imports load before the importing module's code runs, so set those before it: in the environment, in a `--import` preload, or ahead of a dynamic `await import('@haraka/config')`.
+
 `getDir(name, [options])` reads every file in a config directory, recursively. It returns a promise of `{ path, data }` entries, each parsed by its extension, or as `options.type`. `options.watchCb` is called when a file in the directory changes.
 
 ```js
@@ -342,7 +344,8 @@ As per JSON files above but in YAML format.
 ## JS Files
 
 A `.js` config is a CommonJS module that is `require()`d; its `module.exports`
-becomes the config value. Because it is code, it can compute config at load
+becomes the config value. In a directory whose `package.json` sets
+`"type": "module"`, name it `.cjs`: an ES module config is refused. Because it is code, it can compute config at load
 time — most usefully from `process.env`, (issue #39).
 
 ```js

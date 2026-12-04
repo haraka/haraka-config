@@ -23,6 +23,7 @@ import * as types from './lib/types.js'
 /**
  * @typedef {object} DirOptions
  * @property {ConfigType} [type] read every file as this type; default: by extension
+ * @property {string[]} [booleans] as in ConfigOptions, for ini files
  * @property {() => void} [watchCb] called when a file in the directory changes
  */
 
@@ -96,13 +97,19 @@ export class Config {
    * Read every file in a directory, recursively.
    * @param {string} name directory, relative to the config directory
    * @param {DirOptions} [opts]
-   * @returns {Promise<Array<{ path: string, data: any }>>}
+   * @returns {Promise<Array<{ path: string, data: any }>>} rejects when name escapes the config directory
    * @throws {TypeError} when passed a callback
    */
   getDir(name, opts) {
     // a callback would never be called, so fail loudly for callback-style callers
-    if (arguments.length > 2 || typeof opts === 'function') throw new TypeError('getDir() takes no callback; await it')
-    return reader.read_dir(safe_resolve(this.root_path, name), opts)
+    if (typeof opts === 'function' || typeof arguments[2] === 'function') {
+      throw new TypeError('getDir() takes no callback; await it')
+    }
+    try {
+      return reader.read_dir(safe_resolve(this.root_path, name), opts)
+    } catch (err) {
+      return Promise.reject(err)
+    }
   }
 
   arrange_args(args) {
@@ -137,7 +144,6 @@ export class Config {
           }
           throw new Error(`unknown config type: ${arg}`)
       }
-      // console.log(`unknown arg: ${arg}, typeof: ${typeof arg}`);
     }
 
     if (!fs_type) fs_type = types.type_of(fs_name)

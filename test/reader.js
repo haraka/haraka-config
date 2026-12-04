@@ -554,6 +554,34 @@ describe('reader', function () {
     })
   })
 
+  describe('js configs in an ESM package', function () {
+    beforeEach(function () {
+      this.dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-esm-')))
+      fs.writeFileSync(path.join(this.dir, 'package.json'), '{"type":"module"}')
+      this.errors = []
+      this.origError = console.error
+      console.error = (m) => this.errors.push(m)
+    })
+    afterEach(function () {
+      console.error = this.origError
+      fs.rmSync(this.dir, { recursive: true, force: true })
+    })
+
+    it('an ES module .js config is refused with a clear error', function () {
+      const name = path.join(this.dir, 'esm.js')
+      fs.writeFileSync(name, 'export default { a: 1 }\n')
+      assert.deepEqual(this.cfreader.load_config(name, 'js'), {})
+      assert.match(this.errors[0], /is an ES module; a \.js config must be CommonJS/)
+      assert.match(this.cfreader.last_load_error(name, 'js').message, /ES module/)
+    })
+
+    it('a .cjs config loads as js', function () {
+      const name = path.join(this.dir, 'cjs.cjs')
+      fs.writeFileSync(name, 'module.exports = { a: 1 }\n')
+      assert.deepEqual(this.cfreader.load_config(name), { a: 1 })
+    })
+  })
+
   describe('js fallback', function () {
     // the <name>.js fallback is opt-in via HARAKA_JS_CONFIG
     beforeEach(function () {
@@ -682,27 +710,51 @@ describe('reader', function () {
       delete process.env.NODE_ENV
     })
 
-    it('installed as @haraka/config, finds the project config dir', function () {
-      const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-installed-')))
-      try {
-        const pkg = path.join(project, 'node_modules', '@haraka', 'config')
-        fs.cpSync(path.resolve('lib'), path.join(pkg, 'lib'), { recursive: true })
-        fs.writeFileSync(path.join(pkg, 'package.json'), '{"type":"module"}')
-        fs.symlinkSync(path.resolve('node_modules', 'yaml'), path.join(project, 'node_modules', 'yaml'), 'junction')
-        fs.mkdirSync(path.join(project, 'config'))
-        const env = { ...process.env }
-        delete env.HARAKA
-        delete env.NODE_ENV
-        const r = spawnSync(
-          process.execPath,
-          ['--input-type=module', '-e', "console.log((await import('./lib/reader.js')).default.config_path)"],
-          { cwd: pkg, env, encoding: 'utf8' },
-        )
-        assert.equal(r.status, 0, r.stderr)
-        assert.equal(r.stdout.trim(), path.join(project, 'config'))
-      } finally {
-        fs.rmSync(project, { recursive: true, force: true })
+    describe('installed as a dependency, finds the project config dir', function () {
+      // copies lib/ into node_modules/<install> and prints the config_path it picks
+      function config_path_in(install, env_over = {}) {
+        const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-installed-')))
+        try {
+          const pkg = path.join(project, ...install)
+          fs.cpSync(path.resolve('lib'), path.join(pkg, 'lib'), { recursive: true })
+          fs.writeFileSync(path.join(pkg, 'package.json'), '{"type":"module"}')
+          fs.mkdirSync(path.join(pkg, 'node_modules'), { recursive: true })
+          fs.symlinkSync(path.resolve('node_modules', 'yaml'), path.join(pkg, 'node_modules', 'yaml'), 'junction')
+          fs.mkdirSync(path.join(project, 'config'))
+          const env = { ...process.env, ...env_over }
+          delete env.HARAKA
+          if (!env_over.NODE_ENV) delete env.NODE_ENV
+          const r = spawnSync(
+            process.execPath,
+            ['--input-type=module', '-e', "console.log((await import('./lib/reader.js')).default.config_path)"],
+            { cwd: pkg, env, encoding: 'utf8' },
+          )
+          assert.equal(r.status, 0, r.stderr)
+          return path.relative(project, r.stdout.trim())
+        } finally {
+          fs.rmSync(project, { recursive: true, force: true })
+        }
       }
+
+      const layouts = {
+        '@haraka/config': ['node_modules', '@haraka', 'config'],
+        'an npm alias': ['node_modules', 'haraka-config'],
+        "pnpm's store": ['node_modules', '.pnpm', '@haraka+config@2.0.1', 'node_modules', '@haraka', 'config'],
+      }
+      for (const [name, install] of Object.entries(layouts)) {
+        it(name, function () {
+          assert.equal(config_path_in(install), 'config')
+        })
+      }
+
+      it('a nested copy uses the package that depends on it', function () {
+        const install = ['node_modules', 'haraka-plugin-x', 'node_modules', '@haraka', 'config']
+        assert.equal(config_path_in(install), path.join('node_modules', 'haraka-plugin-x'))
+      })
+
+      it('ignores NODE_ENV=test, which only selects its own test/config', function () {
+        assert.equal(config_path_in(layouts['@haraka/config'], { NODE_ENV: 'test' }), 'config')
+      })
     })
 
     it('no $ENV defaults to ./config (if present) or ./', function () {
