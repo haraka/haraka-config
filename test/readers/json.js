@@ -1,8 +1,9 @@
-const assert = require('node:assert')
-const { beforeEach, describe, it } = require('node:test')
+import assert from 'node:assert'
+import { beforeEach, describe, it } from 'node:test'
+import * as structured_reader from '../../lib/readers/structured.js'
 
 beforeEach(function () {
-  this.json = require('../../lib/readers/structured')
+  this.json = structured_reader
 })
 
 describe('json', function () {

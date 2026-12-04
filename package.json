@@ -1,21 +1,32 @@
 {
   "author": "Haraka Team <haraka.mail@gmail.com>",
-  "name": "haraka-config",
+  "name": "@haraka/config",
   "license": "MIT",
   "description": "Haraka's config file loader",
-  "version": "1.8.0",
+  "version": "2.0.0",
   "homepage": "https://github.com/haraka/haraka-config",
   "repository": {
     "type": "git",
-    "url": "git@github.com:haraka/haraka-config.git"
+    "url": "git+https://github.com/haraka/haraka-config.git"
   },
-  "main": "config.js",
+  "main": "./index.js",
+  "type": "module",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
+    "CHANGELOG.md",
+    "index.js",
     "lib",
-    "CHANGELOG.md"
+    "types"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "dependencies": {
     "yaml": "^2.9.0"
@@ -24,7 +35,9 @@
     "hjson": "^3.2.2"
   },
   "devDependencies": {
-    "@haraka/eslint-config": "^3.0.0"
+    "@haraka/eslint-config": "^3.0.1",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
   },
   "bugs": {
     "url": "https://github.com/haraka/haraka-config/issues"
@@ -34,20 +47,26 @@
     "clean": "rm -rf coverage node_modules package-lock.json",
     "format": "npm run prettier:fix && npm run lint:fix",
     "fuzz": "node --test test/fuzz.js",
-    "lint": "npx eslint *.js lib test test/*/*.js",
-    "lint:fix": "npx eslint *.js lib test test/*/*.js --fix",
+    "lint": "eslint *.js lib test test/*/*.js",
+    "lint:fix": "eslint *.js lib test test/*/*.js --fix",
     "prettier": "npx prettier . --check",
     "prettier:fix": "npx prettier . --write --log-level=warn",
     "qlty": "qlty smells --all",
-    "test": "node --test test/*.js test/readers/*.js",
-    "test:coverage": "node --test --experimental-test-coverage test/*.js test/readers/*.js",
-    "test:coverage:lcov": "mkdir -p coverage && node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/*.js test/readers/*.js",
+    "test": "npm run test:types && node --test test/*.js test/readers/*.js",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"index.js\" --test-coverage-include=\"lib/**/*.js\" test/*.js test/readers/*.js",
+    "test:coverage:lcov": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include=\"index.js\" --test-coverage-include=\"lib/**/*.js\" --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/*.js test/readers/*.js",
     "versions": "npx npm-dep-mgr check",
-    "versions:fix": "npx npm-dep-mgr update"
+    "versions:fix": "npx npm-dep-mgr update",
+    "test:types": "npm run types && tsc -p test/types",
+    "types": "tsc -p tsconfig.json",
+    "prepack": "npm run types"
   },
   "prettier": {
     "singleQuote": true,
     "printWidth": 120,
     "semi": false
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

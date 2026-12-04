@@ -1,9 +1,10 @@
-const assert = require('node:assert')
-const { beforeEach, describe, it } = require('node:test')
-const path = require('node:path')
+import assert from 'node:assert'
+import { beforeEach, describe, it } from 'node:test'
+import path from 'node:path'
+import * as structured_reader from '../../lib/readers/structured.js'
 
 beforeEach(function () {
-  this.hjson = require('../../lib/readers/structured')
+  this.hjson = structured_reader
 })
 
 describe('hjson', function () {

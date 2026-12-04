@@ -1,20 +1,22 @@
-'use strict'
+import assert from 'node:assert'
+import { spawnSync } from 'node:child_process'
+import { after, afterEach, beforeEach, describe, it } from 'node:test'
+import fs from 'node:fs'
+import fsp from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 
-const assert = require('node:assert')
-const { after, afterEach, beforeEach, describe, it } = require('node:test')
-const fs = require('node:fs')
-const os = require('node:os')
-const path = require('node:path')
+import reader from '../lib/reader.js'
+import Watch from '../lib/watch.js'
 
 // Windows: workers don't exit on .unref() alone.
 after(() => {
-  require('../lib/watch').closeAll()
+  Watch.closeAll()
 })
 
 describe('reader', function () {
   beforeEach(function () {
-    process.env.NODE_ENV === 'test'
-    this.cfreader = require('../lib/reader')
+    this.cfreader = reader
     this.opts = { booleans: ['main.bool_true', 'main.bool_false'] }
   })
 
@@ -71,7 +73,6 @@ describe('reader', function () {
     })
 
     it('reloading every reader leaves each type its own parsed shape', function () {
-      const watch = require('../lib/watch')
       const ini_owner = {}
       const list_owner = {}
       this.cfreader.read_config(this.shared, 'ini', () => {}, undefined, ini_owner)
@@ -82,7 +83,7 @@ describe('reader', function () {
       const log = console.log
       console.log = () => {}
       try {
-        watch.reload(this.cfreader, this.shared, this.cfreader._read_args[this.shared])
+        Watch.reload(this.cfreader, this.shared, this.cfreader._read_args[this.shared])
       } finally {
         console.log = log
       }
@@ -93,7 +94,6 @@ describe('reader', function () {
     })
 
     it('a no_watch reader registered here is left out of a reload', function () {
-      const watch = require('../lib/watch')
       const watching = []
       const opted_out = []
       this.cfreader.read_config(this.shared, 'ini', () => watching.push(1), undefined, {})
@@ -105,7 +105,7 @@ describe('reader', function () {
       const log = console.log
       console.log = () => {}
       try {
-        watch.reload(this.cfreader, this.shared, this.cfreader._read_args[this.shared])
+        Watch.reload(this.cfreader, this.shared, this.cfreader._read_args[this.shared])
       } finally {
         console.log = log
       }
@@ -412,7 +412,6 @@ describe('reader', function () {
       it('a directory that vanishes between stat and realpath is skipped', async function () {
         const sub = path.join(this.root, 'sub')
         fs.mkdirSync(sub)
-        const fsp = require('node:fs/promises')
         const realpath = fsp.realpath
         fsp.realpath = async (p) => {
           if (p === sub) throw Object.assign(new Error('gone'), { code: 'ENOENT' })
@@ -432,7 +431,6 @@ describe('reader', function () {
       it('a subdirectory that vanishes before it is listed is skipped', async function () {
         const sub = path.join(this.root, 'sub')
         fs.mkdirSync(sub)
-        const fsp = require('node:fs/promises')
         const readdir = fsp.readdir
         fsp.readdir = async (p, ...rest) => {
           if (p === sub) throw Object.assign(new Error('gone'), { code: 'ENOENT' })
@@ -682,6 +680,29 @@ describe('reader', function () {
       this.cfreader.get_path_to_config_dir()
       assert.ok(/haraka-config.test.config$/.test(this.cfreader.config_path), this.cfreader.config_path)
       delete process.env.NODE_ENV
+    })
+
+    it('installed as @haraka/config, finds the project config dir', function () {
+      const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-installed-')))
+      try {
+        const pkg = path.join(project, 'node_modules', '@haraka', 'config')
+        fs.cpSync(path.resolve('lib'), path.join(pkg, 'lib'), { recursive: true })
+        fs.writeFileSync(path.join(pkg, 'package.json'), '{"type":"module"}')
+        fs.symlinkSync(path.resolve('node_modules', 'yaml'), path.join(project, 'node_modules', 'yaml'), 'junction')
+        fs.mkdirSync(path.join(project, 'config'))
+        const env = { ...process.env }
+        delete env.HARAKA
+        delete env.NODE_ENV
+        const r = spawnSync(
+          process.execPath,
+          ['--input-type=module', '-e', "console.log((await import('./lib/reader.js')).default.config_path)"],
+          { cwd: pkg, env, encoding: 'utf8' },
+        )
+        assert.equal(r.status, 0, r.stderr)
+        assert.equal(r.stdout.trim(), path.join(project, 'config'))
+      } finally {
+        fs.rmSync(project, { recursive: true, force: true })
+      }
     })
 
     it('no $ENV defaults to ./config (if present) or ./', function () {

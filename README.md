@@ -1,4 +1,4 @@
-# haraka-config
+# @haraka/config
 
 [![Build][ci-img]][ci-url] [![Cover][cov-img]][cov-url] [![Qlty][qlty-img]][qlty-url]
 
@@ -89,6 +89,20 @@ The `options` object can accepts the following keys:
 
 - `no_watch` (default: false) - prevents Haraka from watching for updates.
 - `booleans` (default: none) - for .ini files, this allows specifying boolean type keys. Default true or false can be specified.
+
+Outside a plugin, import the loader:
+
+```js
+import config from '@haraka/config'
+
+const smtp = config.get('smtp.ini')
+```
+
+`getDir(name, [options])` reads every file in a config directory, recursively. It returns a promise of `{ path, data }` entries, each parsed by its extension, or as `options.type`. `options.watchCb` is called when a file in the directory changes.
+
+```js
+const certs = await config.getDir('tls', { type: 'binary' })
+```
 
 ## <a name="overrides">Default Config and Overrides</a>
 
@@ -327,7 +341,7 @@ As per JSON files above but in YAML format.
 
 ## JS Files
 
-A `.js` config is a Node module that is `require()`d; its `module.exports`
+A `.js` config is a CommonJS module that is `require()`d; its `module.exports`
 becomes the config value. Because it is code, it can compute config at load
 time — most usefully from `process.env`, (issue #39).
 

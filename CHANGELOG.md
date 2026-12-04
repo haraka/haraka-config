@@ -4,6 +4,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [2.0.0] - 2026-12-03
+
+- change: publish as @haraka/config
+- change: convert to ESM, require Node 24+
+- change: exports map; no deep imports
+- change(getDir): promise-only
+- change: drop the readers' logger hooks
+- feat: .d.ts generated from JSDoc
+- doc(README): show the ESM import and getDir()
+
 ### [1.8.0] - 2026-10-02
 
 - reload every reader of a config file (#98)
@@ -271,3 +281,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [1.6.3]: https://github.com/haraka/haraka-config/releases/tag/v1.6.3
 [1.7.0]: https://github.com/haraka/haraka-config/releases/tag/v1.7.0
 [1.8.0]: https://github.com/haraka/haraka-config/releases/tag/v1.8.0
+[2.0.0]: https://github.com/haraka/haraka-config/releases/tag/v2.0.0

@@ -1,7 +1,7 @@
-const assert = require('node:assert')
-const { describe, it } = require('node:test')
+import assert from 'node:assert'
+import { describe, it } from 'node:test'
 
-const regex = require('../lib/regex')
+import regex from '../lib/regex.js'
 
 describe('regex', function () {
   it('section', function () {

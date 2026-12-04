@@ -1,10 +1,30 @@
-'use strict'
+import path from 'node:path'
 
-const path = require('node:path')
+import { MISSING } from './lib/missing.js'
+import reader from './lib/reader.js'
+import * as types from './lib/types.js'
 
-const reader = require('./lib/reader')
-const { MISSING } = require('./lib/missing')
-const types = require('./lib/types')
+/**
+ * @typedef {'value' | 'list' | 'data' | 'ini' | 'json' | 'hjson' | 'yaml' | 'js' | 'binary'} ConfigType
+ */
+
+/**
+ * @typedef {object} ConfigOptions
+ * @property {string[]} [booleans] ini keys (section.key, *.key, +default-true) read as booleans
+ * @property {boolean} [no_watch] don't reload this config when its file changes
+ */
+
+/**
+ * Called after a watched config file is reloaded; err is set when the new
+ * contents failed to parse and the previous config stays in effect.
+ * @typedef {(err?: Error) => void} ReloadCallback
+ */
+
+/**
+ * @typedef {object} DirOptions
+ * @property {ConfigType} [type] read every file as this type; default: by extension
+ * @property {() => void} [watchCb] called when a file in the directory changes
+ */
 
 // Resolve a caller-supplied config name against `base`.
 // Absolute paths are an explicit, documented opt-in (e.g. /etc/services).
@@ -20,8 +40,13 @@ function safe_resolve(base, name) {
   return resolved
 }
 
-class Config {
+export class Config {
+  /**
+   * @param {string} [root_path] default: the Haraka config directory
+   * @param {boolean} [no_overrides] ignore $HARAKA/config overrides
+   */
   constructor(root_path, no_overrides) {
+    /** @type {string} */
     this.root_path = root_path || reader.config_path
 
     if (process.env.HARAKA_TEST_DIR) {
@@ -29,13 +54,20 @@ class Config {
       return
     }
     if (process.env.HARAKA && !no_overrides) {
+      /** @type {string | undefined} */
       this.overrides_path = root_path || reader.config_path
       this.root_path = path.join(process.env.HARAKA, 'config')
     }
   }
 
-  get(...args) {
-    const [name, type, cb, options] = this.arrange_args(args)
+  /**
+   * Read a config file, from cache after the first read.
+   * @param {string} name file name, relative to the config directory
+   * @param {...(ConfigType | ReloadCallback | ConfigOptions | null | undefined)} args type, reload callback and options, in any order
+   * @returns {any}
+   */
+  get(name, ...args) {
+    const [, type, cb, options] = this.arrange_args([name, ...args])
 
     const full_path = safe_resolve(this.root_path, name)
     const defaults = reader.read_config(full_path, type, cb, options, this)
@@ -46,27 +78,31 @@ class Config {
     return merge_config(defaults, reader.read_config(overrides_path, type, cb, options, this), type)
   }
 
+  /**
+   * @param {string} filename
+   * @param {number | string} [default_value]
+   * @returns {number} NaN when neither the file nor the default is an integer
+   */
   getInt(filename, default_value) {
     if (!filename) return NaN
 
     const r = parseInt(this.get(filename, 'value'), 10)
 
     if (!isNaN(r)) return r
-    return parseInt(default_value, 10)
+    return parseInt(String(default_value), 10)
   }
 
-  getDir(name, opts, done) {
-    const dir = safe_resolve(this.root_path, name)
-
-    // no callback, return promise
-    if (arguments.length < 3) return reader.read_dir(dir, opts)
-
-    reader
-      .read_dir(dir, opts)
-      .then((files) => {
-        done(null, files) // keep the API consistent
-      })
-      .catch(done)
+  /**
+   * Read every file in a directory, recursively.
+   * @param {string} name directory, relative to the config directory
+   * @param {DirOptions} [opts]
+   * @returns {Promise<Array<{ path: string, data: any }>>}
+   * @throws {TypeError} when passed a callback
+   */
+  getDir(name, opts) {
+    // a callback would never be called, so fail loudly for callback-style callers
+    if (arguments.length > 2 || typeof opts === 'function') throw new TypeError('getDir() takes no callback; await it')
+    return reader.read_dir(safe_resolve(this.root_path, name), opts)
   }
 
   arrange_args(args) {
@@ -109,11 +145,21 @@ class Config {
     return [fs_name, fs_type, cb, options]
   }
 
+  /**
+   * Stop reloading name for this Config's callbacks.
+   * @param {string} name
+   */
   stop_watching(name) {
     reader.stop_watching(safe_resolve(this.root_path, name), this)
     if (this.overrides_path) reader.stop_watching(safe_resolve(this.overrides_path, name), this)
   }
 
+  /**
+   * A Config for a module's own config/ directory, with optional overrides.
+   * @param {string} defaults_path the directory holding config/
+   * @param {string} [overrides_path] the directory holding the overriding config/
+   * @returns {Config}
+   */
   module_config(defaults_path, overrides_path) {
     const cfg = new Config(path.join(defaults_path, 'config'), true)
     if (overrides_path) {
@@ -123,7 +169,10 @@ class Config {
   }
 }
 
-module.exports = new Config()
+const config = new Config()
+
+export default config
+export { config as 'module.exports' }
 
 function merge_config(defaults, overrides, type) {
   if (types.is_mergeable(type)) {
@@ -179,4 +228,4 @@ function merge_struct(defaults, overrides, merging = new Map()) {
 }
 
 // JSON overrides needs smtp.(json|yaml) loaded early
-module.exports.get('smtp.json')
+config.get('smtp.json')

@@ -1,19 +1,21 @@
-'use strict'
+import assert from 'node:assert/strict'
+import { afterEach, beforeEach, describe, it } from 'node:test'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 
-const assert = require('node:assert/strict')
-const { afterEach, beforeEach, describe, it } = require('node:test')
-const fs = require('node:fs')
-const os = require('node:os')
-const path = require('node:path')
+let generation = 0
 
 // fs.watch is mocked here; the platform only decides whether files get their
-// own watchers, so default to one where they do not and counts stay deterministic
-function loadWatch(platform = 'linux') {
+// own watchers, so default to one where they do not and counts stay deterministic.
+// Each call evaluates a fresh copy: watch.js keeps its watchers in module state
+// and reads the platform as it loads.
+async function loadWatch(platform = 'linux') {
   const saved = Object.getOwnPropertyDescriptor(process, 'platform')
   Object.defineProperty(process, 'platform', { value: platform, configurable: true })
   try {
-    delete require.cache[require.resolve('../lib/watch')]
-    return require('../lib/watch')
+    const { default: Watch } = await import(`../lib/watch.js?${platform}-${++generation}`)
+    return Watch
   } finally {
     Object.defineProperty(process, 'platform', saved)
   }
@@ -114,7 +116,6 @@ describe('watch', function () {
     console.error = saved.error
     console.log = saved.log
     if (tmp) fs.rmSync(tmp, { recursive: true, force: true })
-    delete require.cache[require.resolve('../lib/watch')]
   })
 
   const cfgPath = path.resolve('test/config')
@@ -139,8 +140,8 @@ describe('watch', function () {
     }
   }
 
-  it('dir attaches one non-persistent watcher per directory', function () {
-    const Watch = loadWatch()
+  it('dir attaches one non-persistent watcher per directory', async function () {
+    const Watch = await loadWatch()
     const reader = mockReader()
 
     Watch.dir(reader, cfgPath)
@@ -152,8 +153,8 @@ describe('watch', function () {
     assert.equal(watchCalls[0].opts.recursive, false)
   })
 
-  it('a named event for a tracked file reloads it and invokes its callback', function () {
-    const Watch = loadWatch()
+  it('a named event for a tracked file reloads it and invokes its callback', async function () {
+    const Watch = await loadWatch()
     const file = path.join(subDir, 'test.ini')
     const reader = mockReader({ [file]: fileSlot() })
 
@@ -165,8 +166,8 @@ describe('watch', function () {
     assert.equal(reader._read_args[file].cb_calls, 1)
   })
 
-  it('an event naming no tracked file reloads only what changed', function () {
-    const Watch = loadWatch()
+  it('an event naming no tracked file reloads only what changed', async function () {
+    const Watch = await loadWatch()
     const dir = files('a.ini', 'b.ini')
     const a = path.join(dir, 'a.ini')
     const b = path.join(dir, 'b.ini')
@@ -188,8 +189,8 @@ describe('watch', function () {
     assert.equal(reader._read_args[b].cb_calls, 1)
   })
 
-  it('a config read from its fallback reloads when the fallback changes', function () {
-    const Watch = loadWatch()
+  it('a config read from its fallback reloads when the fallback changes', async function () {
+    const Watch = await loadWatch()
     const dir = files('x.yaml')
     const json = path.join(dir, 'x.json')
     const yaml = path.join(dir, 'x.yaml')
@@ -203,8 +204,8 @@ describe('watch', function () {
     assert.equal(reader._read_args[json].cb_calls, 1)
   })
 
-  it('a fallback is ignored while the requested file exists', function () {
-    const Watch = loadWatch()
+  it('a fallback is ignored while the requested file exists', async function () {
+    const Watch = await loadWatch()
     const dir = files('x.json', 'x.yaml')
     const json = path.join(dir, 'x.json')
     const yaml = path.join(dir, 'x.yaml')
@@ -224,8 +225,8 @@ describe('watch', function () {
     assert.equal(reader.load_config_calls, 2, 'and is now the file that matters')
   })
 
-  it('a directory watched by a relative path reloads its relative slots', function () {
-    const Watch = loadWatch()
+  it('a directory watched by a relative path reloads its relative slots', async function () {
+    const Watch = await loadWatch()
     const dir = path.join('test', 'config')
     const file = path.join(dir, 'test.ini')
     const reader = mockReader({ [file]: fileSlot() })
@@ -236,8 +237,8 @@ describe('watch', function () {
     assert.equal(reader.load_config_calls, 1)
   })
 
-  it('uses an absolute filename from a recursive watcher as is', function () {
-    const Watch = loadWatch()
+  it('uses an absolute filename from a recursive watcher as is', async function () {
+    const Watch = await loadWatch()
     const nested = path.join(subDir, 'sub', 'x.ini')
     const reader = mockReader({ [nested]: fileSlot() })
 
@@ -247,8 +248,8 @@ describe('watch', function () {
     assert.equal(reader.load_config_calls, 1)
   })
 
-  it('reloads with the read args current when the timer fires', function () {
-    const Watch = loadWatch()
+  it('reloads with the read args current when the timer fires', async function () {
+    const Watch = await loadWatch()
     const file = path.join(subDir, 'test.ini')
     const reader = mockReader({ [file]: fileSlot() })
     const types = []
@@ -271,8 +272,8 @@ describe('watch', function () {
     assert.deepEqual(types, ['value'], 'a stopped file is not reloaded')
   })
 
-  it('dir skips no_watch slots', function () {
-    const Watch = loadWatch()
+  it('dir skips no_watch slots', async function () {
+    const Watch = await loadWatch()
     const file = path.join(subDir, 'test.ini')
     const reader = mockReader({ [file]: { type: 'ini', options: { no_watch: true } } })
 
@@ -282,8 +283,8 @@ describe('watch', function () {
     assert.equal(reader.load_config_calls, 0)
   })
 
-  it('dir skips getDir slots so it cannot load_config a directory (EISDIR)', function () {
-    const Watch = loadWatch()
+  it('dir skips getDir slots so it cannot load_config a directory (EISDIR)', async function () {
+    const Watch = await loadWatch()
     const reader = mockReader({ [subDir]: dirSlot() })
 
     Watch.dir(reader, cfgPath)
@@ -292,8 +293,8 @@ describe('watch', function () {
     assert.equal(reader.load_config_calls, 0)
   })
 
-  it('one watcher serves file reloads and a getDir watchCb on the same directory', function () {
-    const Watch = loadWatch()
+  it('one watcher serves file reloads and a getDir watchCb on the same directory', async function () {
+    const Watch = await loadWatch()
     const file = path.join(subDir, 'a.pem')
     const reader = mockReader({ [subDir]: dirSlot(), [file]: fileSlot() })
 
@@ -305,8 +306,8 @@ describe('watch', function () {
     assert.equal(reader._read_args[subDir].opts.watchCb_calls, 1)
   })
 
-  it('a recursive request upgrades an existing watcher, once', function () {
-    const Watch = loadWatch()
+  it('a recursive request upgrades an existing watcher, once', async function () {
+    const Watch = await loadWatch()
     const reader = mockReader()
 
     Watch.dir(reader, subDir)
@@ -319,8 +320,8 @@ describe('watch', function () {
     assert.equal(watchCalls[1].opts.recursive, true)
   })
 
-  it('falls back to a plain watcher where fs.watch cannot recurse', function () {
-    const Watch = loadWatch()
+  it('falls back to a plain watcher where fs.watch cannot recurse', async function () {
+    const Watch = await loadWatch()
     const plainWatch = fs.watch
     fs.watch = (target, opts, listener) => {
       if (opts.recursive) throw Object.assign(new Error('unsupported'), { code: 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM' })
@@ -336,8 +337,8 @@ describe('watch', function () {
     assert.equal(watchCalls.length, 1, 'the fallback is not retried')
   })
 
-  it('ignores a watchCb that is not a function', function () {
-    const Watch = loadWatch()
+  it('ignores a watchCb that is not a function', async function () {
+    const Watch = await loadWatch()
     const reader = mockReader({ [subDir]: { opts: { watchCb: 'nope' } } })
 
     Watch.dir(reader, subDir, { recursive: true })
@@ -345,8 +346,8 @@ describe('watch', function () {
     assert.doesNotThrow(() => watchCalls[0].listener('change', 'a.pem'))
   })
 
-  it('watchCb tolerates a slot torn down before the sedation timer fires', function () {
-    const Watch = loadWatch()
+  it('watchCb tolerates a slot torn down before the sedation timer fires', async function () {
+    const Watch = await loadWatch()
     let pending
     global.setTimeout = (fn) => {
       pending = fn
@@ -361,8 +362,8 @@ describe('watch', function () {
     assert.doesNotThrow(pending)
   })
 
-  it('onEvent is inert after close()', function () {
-    const Watch = loadWatch()
+  it('onEvent is inert after close()', async function () {
+    const Watch = await loadWatch()
     const file = path.join(subDir, 'test.ini')
     const reader = mockReader({ [file]: fileSlot() })
 
@@ -375,8 +376,8 @@ describe('watch', function () {
     assert.equal(watchCalls.length, 1, 'a closed watcher must not be re-attached')
   })
 
-  it('a slot re-read with no_watch releases what only it needed', function () {
-    const Watch = loadWatch()
+  it('a slot re-read with no_watch releases what only it needed', async function () {
+    const Watch = await loadWatch()
     const file = path.join(subDir, 'test.ini')
     const reader = mockReader({ [file]: fileSlot() })
     Watch.file(reader, file)
@@ -392,9 +393,9 @@ describe('watch', function () {
   describe('where directory events do not report writes', function () {
     const file = path.join(subDir, 'test.ini')
 
-    it('linux, darwin and win32 rely on the directory watcher alone', function () {
+    it('linux, darwin and win32 rely on the directory watcher alone', async function () {
       for (const os of ['linux', 'darwin', 'win32']) {
-        const Watch = loadWatch(os)
+        const Watch = await loadWatch(os)
         Watch.file(mockReader({ [file]: fileSlot() }), file)
         assert.deepEqual(
           watchCalls.map((c) => c.target),
@@ -406,8 +407,8 @@ describe('watch', function () {
       }
     })
 
-    it('each tracked file gets its own watcher, and its change event reloads it', function () {
-      const Watch = loadWatch('freebsd')
+    it('each tracked file gets its own watcher, and its change event reloads it', async function () {
+      const Watch = await loadWatch('freebsd')
       const reader = mockReader({ [file]: fileSlot() })
 
       Watch.file(reader, file)
@@ -421,8 +422,8 @@ describe('watch', function () {
       assert.equal(reader._read_args[file].cb_calls, 1)
     })
 
-    it('a rename event drops the file watcher, and the reload re-attaches it', function () {
-      const Watch = loadWatch('freebsd')
+    it('a rename event drops the file watcher, and the reload re-attaches it', async function () {
+      const Watch = await loadWatch('freebsd')
       const reader = mockReader({ [file]: fileSlot() })
       Watch.file(reader, file)
 
@@ -436,8 +437,8 @@ describe('watch', function () {
       )
     })
 
-    it('a missing file is left to its directory watcher', function () {
-      const Watch = loadWatch('freebsd')
+    it('a missing file is left to its directory watcher', async function () {
+      const Watch = await loadWatch('freebsd')
       const plainWatch = fs.watch
       let exists = false
       fs.watch = (target, ...rest) => {
@@ -464,8 +465,8 @@ describe('watch', function () {
       )
     })
 
-    it('the file actually read is watched, a fallback included', function () {
-      const Watch = loadWatch('freebsd')
+    it('the file actually read is watched, a fallback included', async function () {
+      const Watch = await loadWatch('freebsd')
       const dir = files('x.yaml')
       const json = path.join(dir, 'x.json')
       const yaml = path.join(dir, 'x.yaml')
@@ -479,8 +480,8 @@ describe('watch', function () {
       )
     })
 
-    it('a reload reopens the file watcher on what the name resolves to now', function () {
-      const Watch = loadWatch('freebsd')
+    it('a reload reopens the file watcher on what the name resolves to now', async function () {
+      const Watch = await loadWatch('freebsd')
       const dir = files('v1.pem', 'v2.pem')
       const link = path.join(dir, 'cert.pem')
       fs.symlinkSync(path.join(dir, 'v1.pem'), link)
@@ -505,8 +506,8 @@ describe('watch', function () {
   })
 
   describe('a symlinked config', function () {
-    it('reloads within a pass of its target changing', function () {
-      const Watch = loadWatch()
+    it('reloads within a pass of its target changing', async function () {
+      const Watch = await loadWatch()
       const dir = files()
       fs.mkdirSync(path.join(tmp, 'real'))
       const target = path.join(tmp, 'real', 'cert.pem')
@@ -525,8 +526,8 @@ describe('watch', function () {
       assert.equal(reader._read_args[link].cb_calls, 1)
     })
 
-    it('a retargeted link is caught however deep it sits (cert.pem -> ..data/cert.pem)', function () {
-      const Watch = loadWatch()
+    it('a retargeted link is caught however deep it sits (cert.pem -> ..data/cert.pem)', async function () {
+      const Watch = await loadWatch()
       const dir = files()
       const link = path.join(dir, 'cert.pem')
       const version = (v) => {
@@ -547,8 +548,8 @@ describe('watch', function () {
       assert.equal(reader.load_config_calls, 1)
     })
 
-    it('a dangling link reloads when its target returns', function () {
-      const Watch = loadWatch()
+    it('a dangling link reloads when its target returns', async function () {
+      const Watch = await loadWatch()
       const dir = files()
       const target = path.join(tmp, 'cert.pem')
       fs.writeFileSync(target, 'v1')
@@ -568,8 +569,8 @@ describe('watch', function () {
   })
 
   describe('reconcile', function () {
-    it('runs on an interval that starts with the first watch and stops when nothing is tracked', function () {
-      const Watch = loadWatch()
+    it('runs on an interval that starts with the first watch and stops when nothing is tracked', async function () {
+      const Watch = await loadWatch()
       const file = path.join(subDir, 'test.ini')
       const reader = mockReader({ [file]: fileSlot() })
       assert.equal(tick, undefined)
@@ -581,8 +582,8 @@ describe('watch', function () {
       assert.equal(intervalsCleared, 1)
     })
 
-    it('attaches a missing directory once it exists, and notifies its getDir consumer', function () {
-      const Watch = loadWatch()
+    it('attaches a missing directory once it exists, and notifies its getDir consumer', async function () {
+      const Watch = await loadWatch()
       realistic()
       const errors = []
       console.error = (msg) => errors.push(msg)
@@ -604,8 +605,8 @@ describe('watch', function () {
       assert.equal(reader._read_args[dir].opts.watchCb_calls, 1)
     })
 
-    it('reloads a config whose file changed without an event, and nothing else', function () {
-      const Watch = loadWatch()
+    it('reloads a config whose file changed without an event, and nothing else', async function () {
+      const Watch = await loadWatch()
       const dir = files('a.ini', 'b.ini')
       const a = path.join(dir, 'a.ini')
       const b = path.join(dir, 'b.ini')
@@ -626,8 +627,8 @@ describe('watch', function () {
       assert.equal(reader.load_config_calls, 1, 'a reload records what it read')
     })
 
-    it("a reload's callback may stop a sibling before the pass reaches it", function () {
-      const Watch = loadWatch()
+    it("a reload's callback may stop a sibling before the pass reaches it", async function () {
+      const Watch = await loadWatch()
       const dir = files('a.ini', 'b.ini')
       const a = path.join(dir, 'a.ini')
       const b = path.join(dir, 'b.ini')
@@ -643,8 +644,8 @@ describe('watch', function () {
       assert.equal(reader._read_args[b], undefined)
     })
 
-    it('follows the fallback as the requested file comes and goes', function () {
-      const Watch = loadWatch()
+    it('follows the fallback as the requested file comes and goes', async function () {
+      const Watch = await loadWatch()
       const dir = files('x.json')
       const json = path.join(dir, 'x.json')
       const yaml = path.join(dir, 'x.yaml')
@@ -661,8 +662,8 @@ describe('watch', function () {
       assert.equal(reader.load_config_calls, 2)
     })
 
-    it('rewatches a directory swapped under its watcher, and reloads its configs', function () {
-      const Watch = loadWatch()
+    it('rewatches a directory swapped under its watcher, and reloads its configs', async function () {
+      const Watch = await loadWatch()
       const dir = files('a.ini')
       const a = path.join(dir, 'a.ini')
       const reader = mockReader({ [a]: fileSlot() })
@@ -679,8 +680,8 @@ describe('watch', function () {
       assert.equal(reader.load_config_calls, 1)
     })
 
-    it('leaves a vanished directory for a later pass', function () {
-      const Watch = loadWatch()
+    it('leaves a vanished directory for a later pass', async function () {
+      const Watch = await loadWatch()
       realistic()
       const dir = files()
       const reader = mockReader({ [dir]: dirSlot() })
@@ -697,8 +698,8 @@ describe('watch', function () {
       assert.equal(reader._read_args[dir].opts.watchCb_calls, 1)
     })
 
-    it('a reload made by the pass cancels the same reload an event had queued', function () {
-      const Watch = loadWatch()
+    it('a reload made by the pass cancels the same reload an event had queued', async function () {
+      const Watch = await loadWatch()
       const timers = new Map()
       let next = 0
       global.setTimeout = (fn) => {
@@ -720,8 +721,8 @@ describe('watch', function () {
       assert.equal(timers.size, 0, 'and the queued one is cancelled')
     })
 
-    it('a getDir tree is fingerprinted when its watcher attaches, so nothing before the first pass is lost', function () {
-      const Watch = loadWatch()
+    it('a getDir tree is fingerprinted when its watcher attaches, so nothing before the first pass is lost', async function () {
+      const Watch = await loadWatch()
       const dir = files('a.ini')
       const reader = mockReader({ [dir]: dirSlot() })
       Watch.dir(reader, dir, { recursive: true })
@@ -732,8 +733,8 @@ describe('watch', function () {
       assert.equal(reader._read_args[dir].opts.watchCb_calls, 1)
     })
 
-    it('the fingerprint follows a symlinked subdirectory, once', function () {
-      const Watch = loadWatch()
+    it('the fingerprint follows a symlinked subdirectory, once', async function () {
+      const Watch = await loadWatch()
       const dir = files('a.ini')
       fs.mkdirSync(path.join(tmp, 'linked'))
       fs.writeFileSync(path.join(tmp, 'linked', 'k.pem'), 'k v1')
@@ -751,8 +752,8 @@ describe('watch', function () {
       assert.equal(told(), 1)
     })
 
-    it('tells a getDir consumer about a change anywhere in its tree that produced no event', function () {
-      const Watch = loadWatch()
+    it('tells a getDir consumer about a change anywhere in its tree that produced no event', async function () {
+      const Watch = await loadWatch()
       const dir = files('a.ini')
       fs.mkdirSync(path.join(dir, 'sub'))
       fs.writeFileSync(path.join(dir, 'sub', 'b.ini'), 'b v1')
@@ -780,8 +781,8 @@ describe('watch', function () {
       assert.equal(told(), 3, 'and the pass does not repeat it')
     })
 
-    it('retries a failed recursive upgrade, keeping the plain watcher meanwhile', function () {
-      const Watch = loadWatch()
+    it('retries a failed recursive upgrade, keeping the plain watcher meanwhile', async function () {
+      const Watch = await loadWatch()
       let refuse = true
       const plainWatch = fs.watch
       fs.watch = (target, opts, listener) => {
@@ -809,8 +810,8 @@ describe('watch', function () {
       assert.equal(reader.load_config_calls, 0, 'an upgrade is not a change')
     })
 
-    it('logs a failure once, then stops trying when the slot is gone', function () {
-      const Watch = loadWatch()
+    it('logs a failure once, then stops trying when the slot is gone', async function () {
+      const Watch = await loadWatch()
       fs.watch = () => {
         throw Object.assign(new Error('denied'), { code: 'EACCES' })
       }
@@ -828,8 +829,8 @@ describe('watch', function () {
       assert.equal(intervalsCleared, 1, 'nothing left to reconcile')
     })
 
-    it("a watcher's 'error' event drops it and reopens it at once", function () {
-      const Watch = loadWatch()
+    it("a watcher's 'error' event drops it and reopens it at once", async function () {
+      const Watch = await loadWatch()
       const handlers = {}
       const plainWatch = fs.watch
       fs.watch = (...args) => Object.assign(plainWatch(...args), { on: (ev, fn) => (handlers[ev] = fn) })
@@ -850,8 +851,8 @@ describe('watch', function () {
       assert.equal(errors.length, 1, 'and not logged')
     })
 
-    it('an obsolete recursive wish dies with its getDir slot', function () {
-      const Watch = loadWatch()
+    it('an obsolete recursive wish dies with its getDir slot', async function () {
+      const Watch = await loadWatch()
       const plainWatch = fs.watch
       fs.watch = (target, opts, listener) => {
         if (opts.recursive) throw emfile()
@@ -871,8 +872,8 @@ describe('watch', function () {
   })
 
   describe('close', function () {
-    it("clears the target's pending debounces, removes its slot, and is idempotent", function () {
-      const Watch = loadWatch()
+    it("clears the target's pending debounces, removes its slot, and is idempotent", async function () {
+      const Watch = await loadWatch()
       const pending = new Set()
       let next = 0
       global.setTimeout = () => {
@@ -896,8 +897,8 @@ describe('watch', function () {
       assert.equal(watchers[0].close_calls, 1, 'close() is idempotent')
     })
 
-    it("stopping a getDir() slot keeps a tracked child's pending reload", function () {
-      const Watch = loadWatch()
+    it("stopping a getDir() slot keeps a tracked child's pending reload", async function () {
+      const Watch = await loadWatch()
       const timers = new Map()
       let next = 0
       global.setTimeout = (fn) => {
@@ -919,8 +920,8 @@ describe('watch', function () {
       assert.equal(reader.load_config_calls, 1, 'the child reload still fires')
     })
 
-    it("closing a directory's last slot clears its pending check", function () {
-      const Watch = loadWatch()
+    it("closing a directory's last slot clears its pending check", async function () {
+      const Watch = await loadWatch()
       const timers = new Map()
       let next = 0
       global.setTimeout = (fn) => {
@@ -940,8 +941,8 @@ describe('watch', function () {
       assert.equal(watchers[0].close_calls, 1)
     })
 
-    it('stopping a getDir() slot keeps a pending check for the children sharing its watcher', function () {
-      const Watch = loadWatch()
+    it('stopping a getDir() slot keeps a pending check for the children sharing its watcher', async function () {
+      const Watch = await loadWatch()
       const timers = new Map()
       let next = 0
       global.setTimeout = (fn) => {
@@ -966,8 +967,8 @@ describe('watch', function () {
       assert.equal(reader.load_config_calls, 1, 'the changed child still reloads')
     })
 
-    it('slots that need no watcher do not keep it open', function () {
-      const Watch = loadWatch()
+    it('slots that need no watcher do not keep it open', async function () {
+      const Watch = await loadWatch()
       const watched = path.join(cfgPath, 'watched.ini')
       const reader = mockReader({
         [path.join(cfgPath, 'quiet.ini')]: { type: 'ini', options: { no_watch: true } },
@@ -982,10 +983,10 @@ describe('watch', function () {
       assert.equal(watchers[0].close_calls, 1, 'nothing left relies on the watcher')
     })
 
-    it('a file keeps the shared directory watcher while a sibling is tracked', function () {
+    it('a file keeps the shared directory watcher while a sibling is tracked', async function () {
       // stop_watching() on one file used to close the whole directory's
       // watcher, silently ending live reload for every other file in it
-      const Watch = loadWatch()
+      const Watch = await loadWatch()
       const a = path.join(cfgPath, 'a.ini')
       const b = path.join(cfgPath, 'b.ini')
       const reader = mockReader({ [a]: fileSlot(), [b]: fileSlot() })
@@ -1002,8 +1003,8 @@ describe('watch', function () {
       assert.equal(watchers[0].close_calls, 1, 'released once nothing in the dir is tracked')
     })
 
-    it('a getDir directory keeps its watcher while a file inside it is tracked', function () {
-      const Watch = loadWatch()
+    it('a getDir directory keeps its watcher while a file inside it is tracked', async function () {
+      const Watch = await loadWatch()
       const file = path.join(subDir, 'a.pem')
       const reader = mockReader({ [subDir]: dirSlot(), [file]: fileSlot() })
       const dirArgs = reader._read_args[subDir]
@@ -1025,8 +1026,8 @@ describe('watch', function () {
     const reload = (Watch, readers, reader = mockReader()) =>
       Watch.reload(reader, path.join(cfgPath, 'shared.ini'), { ...readers.at(-1), readers })
 
-    it('calls every reader back', function () {
-      const Watch = loadWatch()
+    it('calls every reader back', async function () {
+      const Watch = await loadWatch()
       const called = []
       reload(Watch, [
         { type: 'list', cb: () => called.push('one') },
@@ -1035,8 +1036,8 @@ describe('watch', function () {
       assert.deepEqual(called, ['one', 'two'])
     })
 
-    it('parses once per type+options, not once per owner', function () {
-      const Watch = loadWatch()
+    it('parses once per type+options, not once per owner', async function () {
+      const Watch = await loadWatch()
       const loaded = []
       const reader = mockReader()
       reader.load_config = (name, type, options) => loaded.push([type, options])
@@ -1056,8 +1057,8 @@ describe('watch', function () {
       ])
     })
 
-    it('skips a no_watch reader, and stays silent when every reader is one', function () {
-      const Watch = loadWatch()
+    it('skips a no_watch reader, and stays silent when every reader is one', async function () {
+      const Watch = await loadWatch()
       const called = []
       const logs = []
       console.log = (msg) => logs.push(msg)
@@ -1074,8 +1075,8 @@ describe('watch', function () {
       assert.deepEqual(logs, [])
     })
 
-    it('reports a failure raised by any reader', function () {
-      const Watch = loadWatch()
+    it('reports a failure raised by any reader', async function () {
+      const Watch = await loadWatch()
       const errors = []
       console.error = (msg) => errors.push(msg)
       const reader = mockReader()
@@ -1098,8 +1099,8 @@ describe('watch', function () {
       ['null', null],
       ['a null-prototype object', Object.create(null)],
     ]) {
-      it(`a callback throwing ${label} does not stop the rest`, function () {
-        const Watch = loadWatch()
+      it(`a callback throwing ${label} does not stop the rest`, async function () {
+        const Watch = await loadWatch()
         const errors = []
         const called = []
         console.error = (...args) => errors.push(args)
@@ -1118,8 +1119,8 @@ describe('watch', function () {
       })
     }
 
-    it('an event reloads a watching reader though a no_watch reader registered last', function () {
-      const Watch = loadWatch()
+    it('an event reloads a watching reader though a no_watch reader registered last', async function () {
+      const Watch = await loadWatch()
       const file = path.join(subDir, 'test.ini')
       const loads = []
       const reader = mockReader({
@@ -1140,8 +1141,8 @@ describe('watch', function () {
       assert.deepEqual(loads, [undefined])
     })
 
-    it("close() drops only the calling owner's readers, keeping the watcher for the rest", function () {
-      const Watch = loadWatch()
+    it("close() drops only the calling owner's readers, keeping the watcher for the rest", async function () {
+      const Watch = await loadWatch()
       const file = path.join(subDir, 'test.ini')
       const a = {}
       const b = {}
@@ -1171,8 +1172,8 @@ describe('watch', function () {
       assert.equal(watchers[0].close_calls, 1)
     })
 
-    it('close() without an owner speaks for every owner', function () {
-      const Watch = loadWatch()
+    it('close() without an owner speaks for every owner', async function () {
+      const Watch = await loadWatch()
       const file = path.join(subDir, 'test.ini')
       const reader = mockReader({
         [file]: { type: 'ini', readers: [{ type: 'ini', owner: {}, cb() {} }] },
@@ -1185,8 +1186,8 @@ describe('watch', function () {
       assert.equal(watchers[0].close_calls, 1)
     })
 
-    it('close() drops the watcher once every remaining reader opted out', function () {
-      const Watch = loadWatch()
+    it('close() drops the watcher once every remaining reader opted out', async function () {
+      const Watch = await loadWatch()
       const file = path.join(subDir, 'test.ini')
       const a = {}
       const reader = mockReader({

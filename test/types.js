@@ -1,9 +1,7 @@
-'use strict'
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 
-const assert = require('node:assert/strict')
-const { describe, it } = require('node:test')
-
-const types = require('../lib/types')
+import * as types from '../lib/types.js'
 
 const TYPES = ['value', 'list', 'data', 'ini', 'json', 'hjson', 'yaml', 'js', 'binary']
 
