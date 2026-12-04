@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### [2.0.1] - 2026-12-03
 
+- dep(yaml): bump to 2.9.1
+
 ### [2.0.0] - 2026-12-03
 
 - change: publish as @haraka/config
