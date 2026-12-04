@@ -6,7 +6,7 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import reader from '../lib/reader.js'
+import reader, { installing_project } from '../lib/reader.js'
 import Watch from '../lib/watch.js'
 
 // Windows: workers don't exit on .unref() alone.
@@ -575,6 +575,21 @@ describe('reader', function () {
       assert.match(this.cfreader.last_load_error(name, 'js').message, /ES module/)
     })
 
+    it("an ES module exporting 'module.exports' is refused too", function () {
+      const name = path.join(this.dir, 'interop.js')
+      fs.writeFileSync(name, "const c = { a: 1 }\nexport { c as 'module.exports' }\n")
+      assert.deepEqual(this.cfreader.load_config(name, 'js'), {})
+      assert.match(this.errors[0], /is an ES module/)
+    })
+
+    it('a typeless .js file with ESM syntax is refused', function () {
+      fs.rmSync(path.join(this.dir, 'package.json'))
+      const name = path.join(this.dir, 'detected.js')
+      fs.writeFileSync(name, 'export default { a: 1 }\n')
+      assert.deepEqual(this.cfreader.load_config(name, 'js'), {})
+      assert.match(this.errors[0], /is an ES module/)
+    })
+
     it('a .cjs config loads as js', function () {
       const name = path.join(this.dir, 'cjs.cjs')
       fs.writeFileSync(name, 'module.exports = { a: 1 }\n')
@@ -746,6 +761,11 @@ describe('reader', function () {
           assert.equal(config_path_in(install), 'config')
         })
       }
+
+      it('an install at the filesystem root keeps the root', function () {
+        const root = path.parse(process.cwd()).root
+        assert.equal(installing_project(path.join(root, 'node_modules', '@haraka', 'config', 'lib')), root)
+      })
 
       it('a nested copy uses the package that depends on it', function () {
         const install = ['node_modules', 'haraka-plugin-x', 'node_modules', '@haraka', 'config']
