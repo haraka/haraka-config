@@ -3,7 +3,7 @@
   "name": "@haraka/config",
   "license": "MIT",
   "description": "Haraka's config file loader",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "homepage": "https://github.com/haraka/haraka-config",
   "repository": {
     "type": "git",
@@ -29,7 +29,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "yaml": "^2.9.0"
+    "yaml": "^2.9.1"
   },
   "optionalDependencies": {
     "hjson": "^3.2.2"
