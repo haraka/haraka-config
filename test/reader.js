@@ -582,6 +582,14 @@ describe('reader', function () {
       assert.match(this.errors[0], /is an ES module/)
     })
 
+    it('the ESM scope stops at node_modules', function () {
+      const dir = path.join(this.dir, 'node_modules', 'config-files')
+      fs.mkdirSync(dir, { recursive: true })
+      const name = path.join(dir, 'smtp.js')
+      fs.writeFileSync(name, 'module.exports = { a: 1 }\n')
+      assert.deepEqual(this.cfreader.load_config(name, 'js'), { a: 1 })
+    })
+
     it('a typeless .js file with ESM syntax is refused', function () {
       fs.rmSync(path.join(this.dir, 'package.json'))
       const name = path.join(this.dir, 'detected.js')
