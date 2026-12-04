@@ -1,10 +1,11 @@
-const assert = require('node:assert/strict')
-const { beforeEach, describe, it } = require('node:test')
-const os = require('node:os')
-const path = require('node:path')
+import assert from 'node:assert/strict'
+import { beforeEach, describe, it } from 'node:test'
+import os from 'node:os'
+import path from 'node:path'
+import * as flat_reader from '../../lib/readers/flat.js'
 
 beforeEach(function () {
-  this.flat = require('../../lib/readers/flat')
+  this.flat = flat_reader
 })
 
 describe('flat', function () {

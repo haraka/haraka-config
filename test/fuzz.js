@@ -1,30 +1,32 @@
-'use strict'
-
 // Seeded property fuzzer, one test per target. Each iteration derives its own
 // generator from (FUZZ_SEED, target, iteration), so a failure replays alone:
 //   FUZZ_SEED=<seed> FUZZ_ONLY=<target> FUZZ_START=<i> FUZZ_ITERATIONS=1 node --test test/fuzz.js
 // FUZZ_ITERATIONS is per target. FUZZ_SLOW_MS flags slow inputs.
 
-const assert = require('node:assert/strict')
-const { after, before, describe, it } = require('node:test')
-const fs = require('node:fs')
-const fsp = require('node:fs/promises')
-const os = require('node:os')
-const path = require('node:path')
-const { performance } = require('node:perf_hooks')
-const { isDeepStrictEqual } = require('node:util')
+import assert from 'node:assert/strict'
+import { after, before, describe, it } from 'node:test'
+import fs from 'node:fs'
+import fsp from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { performance } from 'node:perf_hooks'
+import { isDeepStrictEqual } from 'node:util'
 
+import * as flat from '../lib/readers/flat.js'
+import * as ini from '../lib/readers/ini.js'
+import * as structured from '../lib/readers/structured.js'
+import * as types from '../lib/types.js'
+import { UNSAFE_KEYS } from '../lib/unsafe-keys.js'
+import Watch from '../lib/watch.js'
+
+// the reader reads process.env as it loads, and the config singleton reads
+// smtp.json through it, so both load after the environment is settled
 process.env.NODE_ENV = 'test'
 for (const v of ['HARAKA', 'HARAKA_TEST_DIR', 'WITHOUT_CONFIG_CACHE', 'HARAKA_JS_CONFIG']) delete process.env[v]
 
-const reader = require('../lib/reader')
+const { default: reader } = await import('../lib/reader.js')
 reader.watch_files = false
-const config = require('../config')
-const types = require('../lib/types')
-const ini = require('../lib/readers/ini')
-const flat = require('../lib/readers/flat')
-const structured = require('../lib/readers/structured')
-const { UNSAFE_KEYS } = require('../lib/unsafe-keys')
+const { default: config } = await import('../index.js')
 
 // a short pass under `npm test`, a long one under `npm run fuzz`
 const ITERATIONS = Number(process.env.FUZZ_ITERATIONS ?? (process.env.npm_lifecycle_event === 'fuzz' ? 5000 : 200))
@@ -457,13 +459,12 @@ describe('fuzz', function () {
   const real = { log: console.log, error: console.error }
   before(() => {
     console.log = console.error = quiet
-    ini.logger = structured.logger = quiet
   })
   after(() => {
     console.log = real.log
     console.error = real.error
     fs.rmSync(tmp, { recursive: true, force: true })
-    require('../lib/watch').closeAll()
+    Watch.closeAll()
   })
 
   for (const name of names) {

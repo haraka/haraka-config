@@ -1,8 +1,9 @@
-const assert = require('node:assert')
-const { afterEach, beforeEach, describe, it } = require('node:test')
+import assert from 'node:assert'
+import { afterEach, beforeEach, describe, it } from 'node:test'
+import * as ini_reader from '../../lib/readers/ini.js'
 
 beforeEach(function () {
-  this.ini = require('../../lib/readers/ini')
+  this.ini = ini_reader
   this.opts = {
     booleans: ['main.bool_true', 'main.bool_false'],
   }
@@ -153,11 +154,11 @@ describe('ini', function () {
   describe('prototype pollution', function () {
     beforeEach(function () {
       this.warnings = []
-      this.origLogger = this.ini.logger
-      this.ini.logger = (m) => this.warnings.push(m)
+      this.origLog = console.log
+      console.log = (m) => this.warnings.push(m)
     })
     afterEach(function () {
-      this.ini.logger = this.origLogger
+      console.log = this.origLog
       delete Object.prototype.polluted
       delete Array.prototype.polluted
     })

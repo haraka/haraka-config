@@ -1,13 +1,20 @@
-const assert = require('node:assert')
-const { after, afterEach, beforeEach, describe, it } = require('node:test')
-const fs = require('node:fs/promises')
-const { realpathSync } = require('node:fs')
-const os = require('node:os')
-const path = require('node:path')
+import assert from 'node:assert'
+import { after, afterEach, beforeEach, describe, it } from 'node:test'
+import fs from 'node:fs/promises'
+import { realpathSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+import reader from '../lib/reader.js'
+import Watch from '../lib/watch.js'
+
+// the singleton reads smtp.json from the config dir as it loads
+process.env.NODE_ENV = 'test'
+const { Config } = await import('../index.js')
 
 // Windows: workers don't exit on .unref() alone.
 after(() => {
-  require('../lib/watch').closeAll()
+  Watch.closeAll()
 })
 
 function cb() {
@@ -15,19 +22,20 @@ function cb() {
 }
 const opts = { booleans: ['arg1'] }
 
-function clearRequireCache() {
-  // the tests are run in the same process, so process.env changes affect
-  // other tests. Invalidate the require cache between tests
-  delete require.cache[`${path.resolve(__dirname, '..', 'config')}.js`]
-  delete require.cache[`${path.resolve(__dirname, '..', 'lib', 'reader')}.js`]
+// The tests share one process, and with it the reader singleton: start each
+// from an empty reader that has re-read process.env.
+function resetReader() {
+  Watch.closeAll()
+  Object.assign(reader, { _config_cache: {}, _read_args: {}, _overrides: {}, _load_errors: {} })
+  reader.get_path_to_config_dir()
 }
 
 function testSetup() {
   process.env.NODE_ENV = 'test'
   process.env.HARAKA = ''
   process.env.WITHOUT_CONFIG_CACHE = '1'
-  clearRequireCache()
-  this.config = require('../config')
+  resetReader()
+  this.config = new Config()
 }
 
 describe('config', function () {
@@ -50,16 +58,16 @@ describe('config', function () {
   describe('config_path', function () {
     it('config_path process.env.HARAKA', function () {
       process.env.HARAKA = '/tmp'
-      clearRequireCache()
-      const config = require('../config')
+      resetReader()
+      const config = new Config()
       assert.equal(config.root_path, path.join('/tmp', 'config'))
     })
 
     it('config_path process.env.NODE_ENV', function () {
       process.env.HARAKA = ''
       process.env.NODE_ENV = 'not-test'
-      clearRequireCache()
-      const config = require('../config')
+      resetReader()
+      const config = new Config()
       assert.ok(/haraka-config$/.test(config.root_path))
     })
   })
@@ -167,13 +175,13 @@ const yamlRes = {
 }
 
 function _test_get(name, type, callback, options, expected) {
-  const config = require('../config')
+  const config = new Config()
   const cfg = config.get(name, type, callback, options)
   assert.deepEqual(cfg, expected)
 }
 
 function _test_int(name, default_value, expected) {
-  const config = require('../config')
+  const config = new Config()
   const result = config.getInt(name, default_value)
   if (result) assert.equal(typeof result, 'number')
   assert.deepEqual(result, expected)
@@ -478,7 +486,6 @@ describe('merged', function () {
   })
 
   it('an absolute name is read once, not merged with itself', function () {
-    const reader = require('../lib/reader')
     const lc = this.config.module_config(path.join('test', 'default'), path.join('test', 'override'))
     const abs = path.resolve('test', 'default', 'config', 'test.list')
     const orig = reader.read_config
@@ -581,7 +588,6 @@ describe('copies', function () {
 
   it('drops !file overrides on re-type even without the cache', function () {
     process.env.WITHOUT_CONFIG_CACHE = '1'
-    const reader = require('../lib/reader')
     const target = path.resolve('test', 'config', 'ovr-target.ini')
     this.config.get('ovr-source.json')
     assert.equal(reader._overrides[target], true)
@@ -608,7 +614,6 @@ describe('copies', function () {
 
   it('coincident default and override dirs read each file once', function () {
     // the production singleton has root_path === overrides_path
-    const reader = require('../lib/reader')
     const lc = this.config.module_config(path.join('test', 'default'), path.join('test', 'default'))
     const orig = reader.read_config
     const seen = []
@@ -659,8 +664,8 @@ describe('getDir', function () {
     process.env.NODE_ENV = 'test'
     process.env.HARAKA = ''
     process.env.WITHOUT_CONFIG_CACHE = '1'
-    clearRequireCache()
-    this.config = require('../config')
+    resetReader()
+    this.config = new Config()
   })
 
   it('loads all files in dir', async () => {
@@ -668,6 +673,11 @@ describe('getDir', function () {
     assert.equal(files.length, 4)
     assert.equal(files[0].data, `contents1${os.EOL}`)
     assert.equal(files[2].data, `contents3${os.EOL}`)
+  })
+
+  it('throws a TypeError when passed a callback', () => {
+    assert.throws(() => this.config.getDir('dir', { type: 'binary' }, () => {}), TypeError)
+    assert.throws(() => this.config.getDir('dir', () => {}), TypeError)
   })
 
   it('errs on invalid dir', async () => {
@@ -802,7 +812,6 @@ describe('stop_watching', function () {
   it('stops both layers of a module config', function () {
     const cfg = this.config.module_config(path.join('test', 'default'), path.join('test', 'override'))
     cfg.get('test.int')
-    const reader = require('../lib/reader')
     const layers = [path.resolve('test/default/config/test.int'), path.resolve('test/override/config/test.int')]
     assert.deepEqual(
       layers.map((p) => p in reader._read_args),
@@ -818,7 +827,6 @@ describe('stop_watching', function () {
   })
 
   it('is scoped to the calling Config', function () {
-    const reader = require('../lib/reader')
     const full_path = path.resolve('test', 'config', 'test.ini')
 
     const mine = this.config.module_config(path.resolve('test'))
@@ -836,18 +844,13 @@ describe('stop_watching', function () {
 
 describe('reload failure', function () {
   let tmpDir
-  let reader
-  let Watch
   let file
   let calls
 
   beforeEach(async function () {
     process.env.NODE_ENV = 'test'
     process.env.WITHOUT_CONFIG_CACHE = ''
-    clearRequireCache()
-    delete require.cache[`${path.resolve(__dirname, '..', 'lib', 'watch')}.js`]
-    reader = require('../lib/reader')
-    Watch = require('../lib/watch')
+    resetReader()
     tmpDir = await fs.mkdtemp(path.join(realpathSync.native(os.tmpdir()), 'hc-c1-'))
     file = path.join(tmpDir, 'a.json')
     await fs.writeFile(file, '{"k":"good"}')

@@ -1,10 +1,11 @@
-const assert = require('node:assert/strict')
-const { beforeEach, describe, it } = require('node:test')
-const fs = require('node:fs')
-const path = require('node:path')
+import assert from 'node:assert/strict'
+import { beforeEach, describe, it } from 'node:test'
+import fs from 'node:fs'
+import path from 'node:path'
+import * as binary_reader from '../../lib/readers/binary.js'
 
 beforeEach(function () {
-  this.bin = require('../../lib/readers/binary')
+  this.bin = binary_reader
 })
 
 describe('binary', function () {
