@@ -4,6 +4,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [2.0.1] - 2026-12-03
+
+- dep(yaml): bump to 2.9.1
+- fix: find the project config dir under any install
+- fix: NODE_ENV=test only applies to this repo
+- fix: refuse an ES module .js config
+- feat: load .cjs configs
+- fix(getDir): reject a path escape, not throw
+- fix(getDir): allow a trailing undefined arg
+- fix(types): DirOptions accepts booleans
+- doc(README): set env before importing
+
 ### [2.0.0] - 2026-12-03
 
 - change: publish as @haraka/config
@@ -282,3 +294,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [1.7.0]: https://github.com/haraka/haraka-config/releases/tag/v1.7.0
 [1.8.0]: https://github.com/haraka/haraka-config/releases/tag/v1.8.0
 [2.0.0]: https://github.com/haraka/haraka-config/releases/tag/v2.0.0
+[2.0.1]: https://github.com/haraka/haraka-config/releases/tag/v2.0.1

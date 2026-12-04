@@ -680,6 +680,11 @@ describe('getDir', function () {
     assert.throws(() => this.config.getDir('dir', () => {}), TypeError)
   })
 
+  it('accepts a trailing undefined', async () => {
+    const files = await this.config.getDir('dir', { type: 'binary' }, undefined)
+    assert.equal(files.length, 4)
+  })
+
   it('errs on invalid dir', async () => {
     try {
       await this.config.getDir('dirInvalid', { type: 'binary' })
@@ -782,8 +787,8 @@ describe('path containment', function () {
     assert.throws(() => this.config.getInt('../../../../etc/passwd'), /escapes the config directory/)
   })
 
-  it('rejects a .. escape in getDir', function () {
-    assert.throws(() => this.config.getDir('../../../../etc'), /escapes the config directory/)
+  it('rejects a .. escape in getDir', async function () {
+    await assert.rejects(this.config.getDir('../../../../etc'), /escapes the config directory/)
   })
 
   it('still allows an explicit absolute path', function () {
