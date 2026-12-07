@@ -405,15 +405,19 @@ handle.subscribe((next, prev) => {})
   resolved at load.
 - Precedence: env > file > schema default. The env name is
   `HARAKA_<FILE>__<SECTION>__<KEY>` (`envName('smtp.ini', ['main', 'port'])`
-  is `HARAKA_SMTP__MAIN__PORT`); a field's `env` replaces it.
+  is `HARAKA_SMTP__MAIN__PORT`); a field's `env` replaces it. An env value
+  replaces the file value unresolved, and is never itself a reference.
 - `load(file, schema, { format, optional, defaultsDir })` rejects with a
   `ConfigError` (`CONFIG_NOT_FOUND`, `CONFIG_PARSE`, `CONFIG_INVALID`,
   `CONFIG_REF_UNRESOLVED`). A missing file is schema defaults unless
-  `optional: false`. `defaultsDir` is a plugin's own config directory that the
-  install's file merges over, key by key.
+  `optional: false`; an unreadable file or a yaml alias cycle is
+  `CONFIG_PARSE`. `defaultsDir` is a plugin's own config directory that the
+  install's file merges over, key by key. It is re-read on every reload but
+  not watched: it changes with the plugin package, which needs a restart.
 - `reload([file])` resolves to `swapped`, `unchanged`, `kept-old` (the file is
   invalid and the old snapshot stays live) or `restart-required` (only
   `restart` fields changed). With `watch: true` this happens on file changes.
+  A subscriber that throws is logged and does not stop the others.
 - `raw(file, format)` is a schema-less read. Unlike `config.get()`, it keeps
   ini values as strings, and an unsafe key or invalid line rejects with
   `CONFIG_PARSE` where `config.get()` logs and skips it.
