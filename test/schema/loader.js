@@ -87,6 +87,11 @@ describe('ini', () => {
     )
   })
 
+  it('a [policy] line padded with 20k spaces parses in linear time', { timeout: 2000 }, () => {
+    const r = parseIni('p.ini', `[policy]\n+=! =${' '.repeat(20000)}!\nk=v${' '.repeat(20000)}\n`)
+    assert.deepEqual(structuredClone(r.value.policy), { '+=!': '!', k: 'v' })
+  })
+
   it('env names', () => {
     assert.equal(envName('smtp.ini', ['main', 'max_bytes']), 'HARAKA_SMTP__MAIN__MAX_BYTES')
     assert.equal(envName('rcpt-allow.yaml', ['a.b']), 'HARAKA_RCPT_ALLOW__A_B')
