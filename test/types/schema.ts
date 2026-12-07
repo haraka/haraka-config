@@ -53,6 +53,12 @@ loader.load('plain.ini', schema({ a: 'int=1', b: 'string?' })).then((h) => {
   const b: string = h.current().value.b
   return [a, b]
 })
+loader.load('plain.ini', schema({ l: 'list<ip>', s: 'list' })).then((h) => {
+  // @ts-expect-error a validated list is frozen
+  h.current().value.l.push('::1')
+  // @ts-expect-error a validated list is frozen
+  h.current().value.s.push('a')
+})
 const reloads: Promise<readonly ReloadResult<unknown>[]> = loader.reload()
 
 const err = new ConfigError('CONFIG_INVALID', 'bad', [{ file: 'a.ini', path: [], message: 'x' }])
