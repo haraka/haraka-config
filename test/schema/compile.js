@@ -232,6 +232,14 @@ describe('schema() metadata', () => {
     })
   })
 
+  it('an optional enum exports null among its values', () => {
+    assert.deepEqual(schema({ mode: 'enum:a|b?' }).toJSONSchema().properties?.mode, {
+      type: ['string', 'null'],
+      enum: ['a', 'b', null],
+    })
+    assert.equal(value({ mode: 'enum:a|b?' }, {}).mode, null)
+  })
+
   it('the exported bytes pattern accepts what validation accepts', () => {
     const shape = { size: 'bytes' }
     const pattern = new RegExp(schema(shape).toJSONSchema().properties?.size?.pattern ?? '', 'u')
