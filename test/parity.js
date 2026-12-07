@@ -148,7 +148,15 @@ describe('parity: ini', () => {
   })
 
   it('reports the same problems: the singleton logs what the schema API rejects', async () => {
-    const [[, file]] = variants('.ini', ['[__proto__]', 'x=1', '[t]', 'constructor=1', 'prototype[]=2', '!!!', 'ok=1'])
+    const [[, file]] = variants('.ini', [
+      '[__proto__]',
+      'x=1',
+      '[t]',
+      'constructor=1',
+      'prototype[]=2',
+      ' !!! ',
+      'ok=1',
+    ])
     const err = await v4.raw(file, 'ini').then(assert.fail, (e) => e)
     assert.equal(err.code, 'CONFIG_PARSE')
     assert.deepEqual(
@@ -161,11 +169,22 @@ describe('parity: ini', () => {
       ],
     )
     const { value, logged } = await capture(() => v3.get(file))
-    assert.deepEqual(
-      logged,
-      err.issues.map((i) => `${i.message} in config file '${path.join(dir, file)}'`),
-    )
+    const full = path.join(dir, file)
+    assert.deepEqual(logged, [
+      ...err.issues.slice(0, 3).map((i) => `${i.message} in config file '${full}'`),
+      `Invalid line in config file '${full}':  !!! `,
+    ])
     assert.deepEqual(plain(value), { main: {}, t: { ok: 1 } })
+  })
+})
+
+describe('parity: ini [policy]', () => {
+  it('config.get splits a policy key at the spaced =', () => {
+    fs.writeFileSync(
+      path.join(dir, 'policy.ini'),
+      '[policy]\nmfrom=fail = reject 550 5.7.23\nmfrom=fail=reject\nmfrom=fail  =  reject\n',
+    )
+    assert.deepEqual(plain(v3.get('policy.ini').policy), { 'mfrom=fail': 'reject', mfrom: 'fail=reject' })
   })
 })
 
@@ -206,6 +225,11 @@ describe('parity: flat files', () => {
     assert.equal(v3.get('empty', 'value'), await v4.raw('empty', 'value'))
   })
 
+  it('config.get strips a UTF-8 BOM from data', () => {
+    fs.writeFileSync(path.join(dir, 'bom.data'), '\uFEFFReceived: x\n')
+    assert.deepEqual(v3.get('bom.data', 'data'), ['Received: x'])
+  })
+
   it('binary is the bytes as stored', async () => {
     const bytes = Buffer.from('\uFEFFa\r\nb\0', 'utf8')
     fs.writeFileSync(path.join(dir, 'key.bin'), bytes)
@@ -232,14 +256,12 @@ describe('parity: json and yaml', () => {
   }
 
   for (const [file, text] of [
-    ['blank.yaml', ''],
-    ['comment.yaml', '# nothing here\n'],
-    ['null.json', 'null'],
+    ['bom.json', '\uFEFF{"a":1}'],
+    ['bom.hjson', '\uFEFF{a:1}'],
   ]) {
-    it(`${file} is an empty mapping`, async () => {
+    it(`config.get parses ${file} behind a UTF-8 BOM`, () => {
       fs.writeFileSync(path.join(dir, file), text)
-      assert.deepEqual(v3.get(file), {})
-      assert.deepEqual(await v4.raw(file, file.endsWith('.json') ? 'json' : 'yaml'), {})
+      assert.deepEqual(v3.get(file), { a: 1 })
     })
   }
 
@@ -261,6 +283,28 @@ describe('parity: json and yaml', () => {
 })
 
 describe('parity: differences by design', () => {
+  const passthrough = { '~standard': { version: 1, vendor: 't', validate: async (value) => ({ value }) } }
+
+  for (const [file, text] of [
+    ['blank.yaml', ''],
+    ['comment.yaml', '# nothing here\n'],
+    ['tilde.yaml', '~\n'],
+    ['cr-only.yaml', '# one\r# two\r'],
+    ['null.json', 'null'],
+  ]) {
+    it(`${file} is null via config.get and {} via the schema API`, async () => {
+      fs.writeFileSync(path.join(dir, file), text)
+      assert.equal(v3.get(file), null)
+      assert.deepEqual(await v4.raw(file, file.endsWith('.json') ? 'json' : 'yaml'), {})
+      assert.deepEqual((await v4.load(file, passthrough)).current().value, {})
+    })
+  }
+
+  it('null.hjson is null via config.get', () => {
+    fs.writeFileSync(path.join(dir, 'null.hjson'), 'null')
+    assert.equal(v3.get('null.hjson'), null)
+  })
+
   it('only the singleton fills an empty "me" with the hostname', async () => {
     fs.writeFileSync(path.join(dir, 'me'), '\n')
     assert.deepEqual(v3.get('me'), [os.hostname()])

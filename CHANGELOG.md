@@ -10,7 +10,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change: one parser for config.get and schema
 - feat: ini [policy] keys may contain =
 - fix: strip a UTF-8 BOM from text configs
-- fix: an empty yaml or null json reads as {}
 - fix: ini value regex was quadratic
 
 ### [2.0.1] - 2026-12-03
