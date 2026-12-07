@@ -293,6 +293,22 @@ describe('loader: directory', () => {
     assert.equal(h.current().version, 1)
   })
 
+  it('a yaml alias cycle fails as CONFIG_PARSE; a shared alias loads', async () => {
+    const dir = tmpDir('cfg')
+    writeTree(dir, { 'c.yaml': 'a: &x\n  self: *x\n', 'd.yaml': 'a: &x\n  k: 1\nb: *x\n' })
+    const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, logger().log, { env: {} })
+    const passthrough = { '~standard': { version: 1, vendor: 't', validate: (value) => ({ value }) } }
+    await assert.rejects(loader.load('c.yaml', passthrough), (e) => {
+      assert.equal(e.code, 'CONFIG_PARSE')
+      assert.deepEqual(e.issues[0]?.path, ['a', 'self'])
+      return true
+    })
+    const h = await loader.load('d.yaml', passthrough)
+    assert.deepEqual(h.current().value, { a: { k: 1 }, b: { k: 1 } })
+    writeTree(dir, { 'd.yaml': 'a: &x\n  self: *x\n' })
+    assert.equal((await loader.reload('d.yaml'))[0]?.status, 'kept-old')
+  })
+
   it('a restart field under a dotted section keeps its old value in that section', async () => {
     const dir = tmpDir('cfg')
     writeTree(dir, { 'd.ini': '[foo.com]\nport=25\n' })
