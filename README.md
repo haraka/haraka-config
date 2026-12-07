@@ -265,6 +265,9 @@ which produces this javascript array:
 ['first_host', 'second_host', 'third_host']
 ```
 
+In a `[policy]` section a key may hold one `=`, as in `mfrom=fail = reject`;
+the first `=` separates it from the value.
+
 ## Flat Files
 
 Flat files are simply either lists of values separated by \n or a single value in a file on its own. Qmail or qpsmtpd users will be familiar with this format. Lines starting with '#' and blank lines will be ignored unless the type is specified as 'data', however even then line endings will be stripped.
@@ -363,6 +366,62 @@ The `.js` module must export the structure the caller's `type` expects — an ar
 
 > Security note: a `js` config is **executed, not parsed** — loading it runs
 > the module's code. Only enable this where the config directory is trusted.
+
+# Schema API
+
+`@haraka/config/schema` is Haraka v4's config loader: typed schemas,
+validated immutable snapshots, env and secret references, and hot reload.
+It reads files with the same parser as `config.get()`, and importing it
+does not load the `config` singleton.
+
+```js
+import { createConfigLoader, schema } from '@haraka/config/schema'
+
+const smtp = schema({
+  main: {
+    port: 'int=25',
+    listen: 'list<cidr>?',
+    idle: 'duration=5m',
+    max_bytes: { type: 'bytes', default: '25MB', restart: true },
+  },
+  tls: { enabled: 'bool=false', key: 'secret?' },
+})
+
+const loader = createConfigLoader({ kind: 'directory', dir: '/etc/haraka/config', watch: true }, logger)
+const handle = await loader.load('smtp.ini', smtp)
+handle.current().value.main.port // 25, a number
+handle.subscribe((next, prev) => {})
+```
+
+- A field is `type`, `type=default` or `type?` (optional, `null` when unset),
+  or the object form `{ type, default, optional, description, min, max, env, restart }`.
+  Types: `string`, `int`, `number`, `bool`, `duration` (`250ms`, `30s`, `5m`,
+  `2h`, `90d` or seconds; the value is ms), `bytes` (`64KB`, `25MB`, `1GiB`),
+  `secret`, `ip`, `cidr`, `host`, `email`, `url`, `path`, `list`,
+  `list<type>`, `enum:a|b`. `Infer<typeof shape>` is the value type.
+- `schema()` returns a [Standard Schema](https://standardschema.dev) with
+  `toJSONSchema()`. A malformed shape throws `ConfigError` `CONFIG_SCHEMA`.
+- A value of `${env:NAME}`, `${env:NAME:-fallback}` or `${file:/path}` is
+  resolved at load.
+- Precedence: env > file > schema default. The env name is
+  `HARAKA_<FILE>__<SECTION>__<KEY>` (`envName('smtp.ini', ['main', 'port'])`
+  is `HARAKA_SMTP__MAIN__PORT`); a field's `env` replaces it.
+- `load(file, schema, { format, optional, defaultsDir })` rejects with a
+  `ConfigError` (`CONFIG_NOT_FOUND`, `CONFIG_PARSE`, `CONFIG_INVALID`,
+  `CONFIG_REF_UNRESOLVED`). A missing file is schema defaults unless
+  `optional: false`. `defaultsDir` is a plugin's own config directory that the
+  install's file merges over, key by key.
+- `reload([file])` resolves to `swapped`, `unchanged`, `kept-old` (the file is
+  invalid and the old snapshot stays live) or `restart-required` (only
+  `restart` fields changed). With `watch: true` this happens on file changes.
+- `raw(file, format)` is a schema-less read. Unlike `config.get()`, it keeps
+  ini values as strings, and an unsafe key or invalid line rejects with
+  `CONFIG_PARSE` where `config.get()` logs and skips it.
+- Library mode: `{ kind: 'objects', objects: { smtp: {...} }, env: false }`
+  validates plain objects instead of files.
+- Also exported: `preprocess(schema, map)` (validate a mapped input, e.g. a v3
+  key under a new name), `v3True` (the ini boolean test above), `parseIni`,
+  `parseList`, `fsWatchDir`, and the types.
 
 # Reloading/Caching
 
