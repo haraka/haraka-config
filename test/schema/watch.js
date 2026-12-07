@@ -186,6 +186,25 @@ describe('config watch (fake watcher)', () => {
     assert.ok([...dirs.values()].every((w) => w.closed))
   })
 
+  it('a ${file:} directory no config file reads any more is unwatched', async () => {
+    const one = tmpDir('watch-secret')
+    const two = tmpDir('watch-secret')
+    writeTree(one, { pw: 'one' })
+    writeTree(two, { pw: 'two' })
+    const ref = (d) => `[main]\nsecret=\${file:${path.join(d, 'pw')}}\n`
+    const { dir, loader, dirs } = setup({ 'a.ini': ref(one), 'b.ini': ref(one) })
+    await loader.load('a.ini', smtp)
+    await loader.load('b.ini', smtp)
+    writeTree(dir, { 'a.ini': ref(two) })
+    await loader.reload('a.ini')
+    assert.equal(dirs.get(path.resolve(one))?.closed, false)
+    writeTree(dir, { 'b.ini': '[main]\n' })
+    await loader.reload('b.ini')
+    assert.equal(dirs.get(path.resolve(one))?.closed, true)
+    assert.equal(dirs.get(path.resolve(two))?.closed, false)
+    await loader.close()
+  })
+
   it('close drops a pending reload and ignores later events', async () => {
     const { dir, loader, fire, dirs } = setup({ 'smtp.ini': '[main]\nport=25\n' })
     const h = await loader.load('smtp.ini', smtp)
