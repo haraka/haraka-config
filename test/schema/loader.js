@@ -326,6 +326,12 @@ describe('loader: library mode', () => {
     assert.equal(json.type, 'object')
   })
 
+  it('an absent field named like an Object.prototype member is sourced from the default', async () => {
+    const loader = createConfigLoader({ kind: 'objects', objects: { t: {} }, env: false }, logger().log, {})
+    const h = await loader.load('t.ini', schema({ toString: 'string=fallback' }))
+    assert.equal(h.current().sources.get('toString'), 'default')
+  })
+
   it('ignores prototype-polluting keys in merge, resolveRefs and setPath', () => {
     try {
       const target = {}

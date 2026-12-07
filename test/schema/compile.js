@@ -225,6 +225,13 @@ describe('schema() metadata', () => {
     })
   })
 
+  it('an absent field named like an Object.prototype member gets its default', () => {
+    assert.deepEqual(value({ toString: 'string=fallback', main: { valueOf: 'int?' } }, {}), {
+      toString: 'fallback',
+      main: { valueOf: null },
+    })
+  })
+
   it('the exported bytes pattern accepts what validation accepts', () => {
     const shape = { size: 'bytes' }
     const pattern = new RegExp(schema(shape).toJSONSchema().properties?.size?.pattern ?? '', 'u')
