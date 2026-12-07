@@ -257,6 +257,17 @@ describe('loader: directory', () => {
     assert.equal(r?.status, 'swapped')
   })
 
+  it('a restart field under a dotted section keeps its old value in that section', async () => {
+    const dir = tmpDir('cfg')
+    writeTree(dir, { 'd.ini': '[foo.com]\nport=25\n' })
+    const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, logger().log, { env: {} })
+    const s = schema({ 'foo.com': { port: 'int=25', nodes: { type: 'int', default: 1, restart: true } } })
+    const h = await loader.load('d.ini', s)
+    writeTree(dir, { 'd.ini': '[foo.com]\nport=26\nnodes=8\n' })
+    assert.equal((await loader.reload('d.ini'))[0]?.status, 'swapped')
+    assert.deepEqual(h.current().value, { 'foo.com': { port: 26, nodes: 1 } })
+  })
+
   // Real fs.watch, so timing belongs to the OS: generous timeouts, behaviour only. Branches are covered in watch.test.ts.
   it('fs.watch: an editor-style atomic rename-replace of the file is picked up', async () => {
     const dir = tmpDir('cfg')
