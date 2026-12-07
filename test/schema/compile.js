@@ -224,6 +224,15 @@ describe('schema() metadata', () => {
       additionalProperties: true,
     })
   })
+
+  it('the exported bytes pattern accepts what validation accepts', () => {
+    const shape = { size: 'bytes' }
+    const pattern = new RegExp(schema(shape).toJSONSchema().properties?.size?.pattern ?? '', 'u')
+    for (const size of ['512', '64KB', '25mb', '1GiB', '512k']) {
+      assert.ok(pattern.test(size), size)
+      value(shape, { size })
+    }
+  })
 })
 
 describe('preprocess()', () => {
