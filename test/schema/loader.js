@@ -270,6 +270,18 @@ describe('loader: directory', () => {
     assert.equal(h.current().value.main.port, 26)
   })
 
+  it('an env override replaces a file value whose ref cannot resolve; env values are not refs', async () => {
+    const dir = tmpDir('cfg')
+    writeTree(dir, { 'smtp.ini': '[main]\nsecret=${env:MISSING}\nlisten=${file:/nonexistent/x}\n' })
+    const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, logger().log, {
+      env: { HARAKA_SMTP__MAIN__SECRET: 's3cret', HARAKA_SMTP__MAIN__LISTEN: '${env:A}', A: 'no' },
+    })
+    const snap = (await loader.load('smtp.ini', smtp)).current()
+    assert.deepEqual([snap.value.main.secret, snap.value.main.listen], ['s3cret', ['${env:A}']])
+    assert.equal(snap.sources.get('main.secret'), 'env')
+    assert.deepEqual(snap.refs, [])
+  })
+
   it('a restart field under a dotted section keeps its old value in that section', async () => {
     const dir = tmpDir('cfg')
     writeTree(dir, { 'd.ini': '[foo.com]\nport=25\n' })
