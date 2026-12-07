@@ -282,6 +282,17 @@ describe('loader: directory', () => {
     assert.deepEqual(snap.refs, [])
   })
 
+  it('a snapshot cannot be modified through current()', async () => {
+    const loader = createConfigLoader({ kind: 'objects', objects: { smtp: {} }, env: false }, logger().log, {})
+    const h = await loader.load('smtp.ini', smtp)
+    const snap = h.current()
+    assert.throws(() => {
+      snap.version = 9
+    }, TypeError)
+    assert.throws(() => snap.refs.push({}), TypeError)
+    assert.equal(h.current().version, 1)
+  })
+
   it('a restart field under a dotted section keeps its old value in that section', async () => {
     const dir = tmpDir('cfg')
     writeTree(dir, { 'd.ini': '[foo.com]\nport=25\n' })
