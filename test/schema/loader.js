@@ -91,6 +91,7 @@ describe('ini', () => {
     const pad = ' '.repeat(20000)
     const r = parseIni('p.ini', `k=! =${pad}!\n[policy]\n+=! =${pad}!\nk=v${pad}\n`)
     assert.deepEqual(structuredClone(r.value), { main: { k: `! =${pad}!` }, policy: { '+=!': '!', k: 'v' } })
+    assert.equal(parseIni('s.ini', `k=${pad}\u2028x`).issues.length, 1)
   })
 
   it('env names', () => {
