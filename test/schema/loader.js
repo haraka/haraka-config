@@ -87,9 +87,10 @@ describe('ini', () => {
     )
   })
 
-  it('a [policy] line padded with 20k spaces parses in linear time', { timeout: 2000 }, () => {
-    const r = parseIni('p.ini', `[policy]\n+=! =${' '.repeat(20000)}!\nk=v${' '.repeat(20000)}\n`)
-    assert.deepEqual(structuredClone(r.value.policy), { '+=!': '!', k: 'v' })
+  it('a value with 20k inner spaces parses in linear time', { timeout: 2000 }, () => {
+    const pad = ' '.repeat(20000)
+    const r = parseIni('p.ini', `k=! =${pad}!\n[policy]\n+=! =${pad}!\nk=v${pad}\n`)
+    assert.deepEqual(structuredClone(r.value), { main: { k: `! =${pad}!` }, policy: { '+=!': '!', k: 'v' } })
   })
 
   it('env names', () => {
