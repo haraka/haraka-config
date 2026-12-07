@@ -13,6 +13,7 @@ import {
   type ReloadResult,
   type Shape,
 } from '@haraka/config/schema'
+import type { StandardSchemaV1 } from '@standard-schema/spec'
 
 const shape = {
   main: {
@@ -58,6 +59,13 @@ loader.load('plain.ini', schema({ l: 'list<ip>', s: 'list' })).then((h) => {
   h.current().value.l.push('::1')
   // @ts-expect-error a validated list is frozen
   h.current().value.s.push('a')
+})
+const standard: StandardSchemaV1<unknown, { n: number }> = {
+  '~standard': { version: 1, vendor: 't', validate: (value) => ({ value: value as { n: number } }) },
+}
+loader.load('plain.json', standard).then((h) => {
+  const n: number = h.current().value.n
+  return n
 })
 const reloads: Promise<readonly ReloadResult<unknown>[]> = loader.reload()
 
