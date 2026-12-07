@@ -150,6 +150,25 @@ describe('config watch (fake watcher)', () => {
     await loader.close()
   })
 
+  it('a throwing subscriber is logged; other subscribers and later reloads still run', async () => {
+    const { dir, loader, fire, records } = setup({ 'smtp.ini': '[main]\nport=25\n' }, { debounceMs: 5 })
+    const h = await loader.load('smtp.ini', smtp)
+    const seen = []
+    h.subscribe(() => {
+      throw new Error('boom')
+    })
+    h.subscribe((next) => seen.push(next.value.main.port))
+    writeTree(dir, { 'smtp.ini': '[main]\nport=26\n' })
+    fire(dir)
+    mock.timers.tick(5)
+    await settle()
+    writeTree(dir, { 'smtp.ini': '[main]\nport=27\n' })
+    assert.equal((await loader.reload('smtp.ini'))[0]?.status, 'swapped')
+    assert.deepEqual(seen, [26, 27])
+    assert.ok(records.some((r) => r.level === 'error' && /smtp\.ini: subscriber failed: boom/.test(r.msg)))
+    await loader.close()
+  })
+
   it('close drops a pending reload and ignores later events', async () => {
     const { dir, loader, fire, dirs } = setup({ 'smtp.ini': '[main]\nport=25\n' })
     const h = await loader.load('smtp.ini', smtp)
