@@ -257,6 +257,19 @@ describe('loader: directory', () => {
     assert.equal(r?.status, 'swapped')
   })
 
+  it('a reload keeps the old config when the file exists but cannot be read', async () => {
+    const dir = tmpDir('cfg')
+    writeTree(dir, { 'smtp.ini': '[main]\nport=26\n' })
+    const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, logger().log, { env: {} })
+    const h = await loader.load('smtp.ini', smtp)
+    fs.rmSync(path.join(dir, 'smtp.ini'))
+    fs.mkdirSync(path.join(dir, 'smtp.ini'))
+    const [r] = await loader.reload('smtp.ini')
+    assert.equal(r?.status, 'kept-old')
+    assert.match(r.issues[0]?.message, /EISDIR/)
+    assert.equal(h.current().value.main.port, 26)
+  })
+
   it('a restart field under a dotted section keeps its old value in that section', async () => {
     const dir = tmpDir('cfg')
     writeTree(dir, { 'd.ini': '[foo.com]\nport=25\n' })
