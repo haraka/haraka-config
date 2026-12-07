@@ -270,6 +270,31 @@ describe('loader: directory', () => {
     assert.equal(h.current().value.main.port, 26)
   })
 
+  it('a validator that throws fails the load, keeps the old config on reload, and later reloads still run', async () => {
+    const dir = tmpDir('cfg')
+    writeTree(dir, { 'a.json': '{"n":1}', 'bad.json': '{"n":2}' })
+    const strict = {
+      '~standard': {
+        version: 1,
+        vendor: 't',
+        validate: (value) => {
+          if (value.n === 2) throw new Error('boom')
+          return { value }
+        },
+      },
+    }
+    const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, logger().log, { env: {} })
+    await assert.rejects(loader.load('bad.json', strict), { code: 'CONFIG_INVALID' })
+    const h = await loader.load('a.json', strict)
+    writeTree(dir, { 'a.json': '{"n":2}' })
+    const [r] = await loader.reload('a.json')
+    assert.equal(r?.status, 'kept-old')
+    assert.match(r.issues[0]?.message, /boom/)
+    writeTree(dir, { 'a.json': '{"n":3}' })
+    await loader.reload('a.json')
+    assert.equal(h.current().value.n, 3)
+  })
+
   it('an env override replaces a file value whose ref cannot resolve; env values are not refs', async () => {
     const dir = tmpDir('cfg')
     writeTree(dir, { 'smtp.ini': '[main]\nsecret=${env:MISSING}\nlisten=${file:/nonexistent/x}\n' })
