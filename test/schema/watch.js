@@ -128,6 +128,28 @@ describe('config watch (fake watcher)', () => {
     await loader.close()
   })
 
+  it('a ${file:} ref moved to another directory with the same content is watched there', async () => {
+    const one = tmpDir('watch-secret')
+    const two = tmpDir('watch-secret')
+    writeTree(one, { pw: 'same' })
+    writeTree(two, { pw: 'same' })
+    const { dir, loader, fire } = setup(
+      { 'smtp.ini': `[main]\nsecret=\${file:${path.join(one, 'pw')}}\n` },
+      { debounceMs: 5 },
+    )
+    const h = await loader.load('smtp.ini', smtp)
+    writeTree(dir, { 'smtp.ini': `[main]\nsecret=\${file:${path.join(two, 'pw')}}\n` })
+    assert.equal((await loader.reload('smtp.ini'))[0]?.status, 'unchanged')
+    mock.timers.tick(5)
+    await settle()
+    writeTree(two, { pw: 'rotated' })
+    fire(two)
+    mock.timers.tick(5)
+    await settle()
+    assert.equal(h.current().value.main.secret, 'rotated')
+    await loader.close()
+  })
+
   it('close drops a pending reload and ignores later events', async () => {
     const { dir, loader, fire, dirs } = setup({ 'smtp.ini': '[main]\nport=25\n' })
     const h = await loader.load('smtp.ini', smtp)
