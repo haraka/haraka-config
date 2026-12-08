@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(schema): parse email with @haraka/email-address
 - fix(watch): unref the reload debounce timer
 - perf: cache a watched missing file
 

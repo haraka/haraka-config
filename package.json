@@ -34,6 +34,7 @@
     "node": ">=24"
   },
   "dependencies": {
+    "@haraka/email-address": "^3.1.7",
     "@standard-schema/spec": "^1.1.0",
     "yaml": "^2.9.1"
   },

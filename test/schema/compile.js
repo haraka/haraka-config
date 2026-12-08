@@ -65,6 +65,7 @@ describe('schema() validation', () => {
     assert.equal(one('cidr', '192.0.2.7'), '192.0.2.7')
     assert.equal(one('host', 'MX.Example.com.'), 'mx.example.com.')
     assert.equal(one('email', 'a@example.com'), 'a@example.com')
+    assert.equal(one('email', '"a b"@example.com'), '"a b"@example.com')
     assert.equal(one('url', 'https://example.com/x'), 'https://example.com/x')
     assert.equal(one('path', '/var/spool'), '/var/spool')
     assert.equal(one('enum:a|b', 'b'), 'b')
@@ -100,6 +101,16 @@ describe('schema() validation', () => {
     assert.equal(bad('host', '-bad-.example'), 'v: expected a host name')
     assert.equal(bad('host', '.'), 'v: expected a host name')
     assert.equal(bad('email', 'nobody'), 'v: expected an email address')
+    for (const v of [
+      '',
+      'a@b..example',
+      'a.@example.com',
+      '<a@example.com>',
+      'a@-b.example',
+      'a@b@c.example',
+      'postmaster',
+    ])
+      assert.equal(bad('email', v), 'v: expected an email address', v)
     assert.equal(bad('url', 'not a url'), 'v: expected a URL')
     assert.equal(bad('path', ''), 'v: expected a path')
     assert.equal(bad('enum:a|b', 'c'), 'v: expected one of a, b')
