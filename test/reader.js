@@ -758,6 +758,13 @@ describe('reader', function () {
       assert.deepEqual(this.cfreader.read_config(name, 'json'), { k: 'v' })
     })
 
+    it('an unwatched read of a watched missing file looks again', function () {
+      const name = path.join(dir, 'late.ini')
+      assert.deepEqual(this.cfreader.read_config(name, 'ini').main, {})
+      fs.writeFileSync(name, 'k=v\n')
+      assert.deepEqual(this.cfreader.read_config(name, 'ini', undefined, { no_watch: true }).main, { k: 'v' })
+    })
+
     it('is looked for on every read when unwatched', function () {
       const name = path.join(dir, 'late.ini')
       const opts = { no_watch: true }
