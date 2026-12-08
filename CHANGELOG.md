@@ -4,8 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- fix(schema): parse email with @haraka/email-address
-- fix(watch): unref the reload debounce timer
+### [2.2.0] - 2026-12-08
+
+- fix(schema): parse email with @haraka/email-address (#106)
+- fix(watch): unref the reload debounce timer (#105)
 - perf: cache a watched missing file
 
 ### [2.1.0] - 2026-12-07
@@ -308,3 +310,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [2.0.0]: https://github.com/haraka/haraka-config/releases/tag/v2.0.0
 [2.0.1]: https://github.com/haraka/haraka-config/releases/tag/v2.0.1
 [2.1.0]: https://github.com/haraka/haraka-config/releases/tag/v2.1.0
+[2.2.0]: https://github.com/haraka/haraka-config/releases/tag/v2.2.0
