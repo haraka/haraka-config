@@ -431,7 +431,7 @@ handle.subscribe((next, prev) => {})
 
 Haraka automatically reloads configuration files, but this only works if whatever is looking at that config re-calls config.get() to retrieve the new config. Providing a callback in the config.get() call is the most efficient method to do this.
 
-Configuration files are watched for changes using filesystem events which are inexpensive. Due to caching, calling config.get() is normally a lightweight process.
+Configuration files are watched for changes using filesystem events which are inexpensive. Due to caching, calling config.get() is normally a lightweight process. A missing file is cached too: until its watcher sees the file appear, config.get() returns the empty value without touching the filesystem. A file read with `no_watch`, or with watching off, is looked for on every call until it exists.
 
 Haraka watches the directory containing each config file it has read, so a file that is created later is noticed as soon as it appears. On the BSDs, where directory events do not report writes, each config file is also watched directly. Once a minute, a reconcile pass re-checks every watched directory and config file: a directory that did not exist yet is watched once it appears, and a change that produced no event, such as a symlinked certificate being re-pointed or an edit inside a getDir() directory on the BSDs, is picked up within the minute.
 
