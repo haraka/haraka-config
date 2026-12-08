@@ -3,7 +3,7 @@
   "name": "@haraka/config",
   "license": "MIT",
   "description": "Haraka's config file loader",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "homepage": "https://github.com/haraka/haraka-config",
   "repository": {
     "type": "git",
@@ -17,18 +17,24 @@
       "types": "./types/index.d.ts",
       "default": "./index.js"
     },
+    "./schema": {
+      "types": "./types/schema.d.ts",
+      "default": "./schema.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "CHANGELOG.md",
     "index.js",
     "lib",
+    "schema.js",
     "types"
   ],
   "engines": {
     "node": ">=24"
   },
   "dependencies": {
+    "@standard-schema/spec": "^1.1.0",
     "yaml": "^2.9.1"
   },
   "optionalDependencies": {
@@ -52,9 +58,9 @@
     "prettier": "npx prettier . --check",
     "prettier:fix": "npx prettier . --write --log-level=warn",
     "qlty": "qlty smells --all",
-    "test": "npm run test:types && node --test test/*.js test/readers/*.js",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"index.js\" --test-coverage-include=\"lib/**/*.js\" test/*.js test/readers/*.js",
-    "test:coverage:lcov": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include=\"index.js\" --test-coverage-include=\"lib/**/*.js\" --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/*.js test/readers/*.js",
+    "test": "npm run test:types && node --test test/*.js test/readers/*.js test/schema/*.js",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"index.js\" --test-coverage-include=\"schema.js\" --test-coverage-include=\"lib/**/*.js\" test/*.js test/readers/*.js test/schema/*.js",
+    "test:coverage:lcov": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include=\"index.js\" --test-coverage-include=\"schema.js\" --test-coverage-include=\"lib/**/*.js\" --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/*.js test/readers/*.js test/schema/*.js",
     "versions": "npx npm-dep-mgr check",
     "versions:fix": "npx npm-dep-mgr update",
     "test:types": "npm run types && tsc -p test/types",

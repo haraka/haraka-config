@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["index.js"]
+  "include": ["index.js", "schema.js"]
 }
