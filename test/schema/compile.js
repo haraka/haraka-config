@@ -101,7 +101,15 @@ describe('schema() validation', () => {
     assert.equal(bad('host', '-bad-.example'), 'v: expected a host name')
     assert.equal(bad('host', '.'), 'v: expected a host name')
     assert.equal(bad('email', 'nobody'), 'v: expected an email address')
-    for (const v of ['', 'a@b..example', 'a.@example.com', '<a@example.com>', 'a@-b.example', 'a@b@c.example'])
+    for (const v of [
+      '',
+      'a@b..example',
+      'a.@example.com',
+      '<a@example.com>',
+      'a@-b.example',
+      'a@b@c.example',
+      'postmaster',
+    ])
       assert.equal(bad('email', v), 'v: expected an email address', v)
     assert.equal(bad('url', 'not a url'), 'v: expected a URL')
     assert.equal(bad('path', ''), 'v: expected a path')
