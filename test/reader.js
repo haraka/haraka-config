@@ -717,6 +717,66 @@ describe('reader', function () {
     })
   })
 
+  describe('a missing file', function () {
+    let dir
+    let log
+    beforeEach(function () {
+      dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hc-missing-')))
+      log = console.log
+      console.log = () => {}
+    })
+    afterEach(function () {
+      console.log = log
+      for (const name of Object.keys(this.cfreader._read_args)) {
+        if (name.startsWith(dir)) this.cfreader.stop_watching(name)
+      }
+      fs.rmSync(dir, { recursive: true, force: true })
+    })
+
+    it('stays missing while watched, until its watcher sees it appear', function () {
+      const name = path.join(dir, 'late.ini')
+      let reloads = 0
+      const read = () => this.cfreader.read_config(name, 'ini', () => reloads++)
+      assert.deepEqual(read().main, {})
+
+      fs.writeFileSync(name, 'k=v\n')
+      assert.deepEqual(read().main, {}, 'no event yet')
+
+      Watch.reconcile(this.cfreader)
+      assert.equal(reloads, 1)
+      assert.deepEqual(read().main, { k: 'v' })
+    })
+
+    it('picks up a fallback that appears', function () {
+      const name = path.join(dir, 'late.json')
+      assert.deepEqual(this.cfreader.read_config(name, 'json'), {})
+
+      fs.writeFileSync(path.join(dir, 'late.yaml'), 'k: v\n')
+      assert.deepEqual(this.cfreader.read_config(name, 'json'), {}, 'no event yet')
+
+      Watch.reconcile(this.cfreader)
+      assert.deepEqual(this.cfreader.read_config(name, 'json'), { k: 'v' })
+    })
+
+    it('is looked for on every read when unwatched', function () {
+      const name = path.join(dir, 'late.ini')
+      const opts = { no_watch: true }
+      assert.deepEqual(this.cfreader.read_config(name, 'ini', undefined, opts).main, {})
+      fs.writeFileSync(name, 'k=v\n')
+      assert.deepEqual(this.cfreader.read_config(name, 'ini', undefined, opts).main, { k: 'v' })
+
+      const other = path.join(dir, 'other.ini')
+      this.cfreader.watch_files = false
+      try {
+        assert.deepEqual(this.cfreader.read_config(other, 'ini').main, {})
+        fs.writeFileSync(other, 'k=v\n')
+        assert.deepEqual(this.cfreader.read_config(other, 'ini').main, { k: 'v' })
+      } finally {
+        this.cfreader.watch_files = true
+      }
+    })
+  })
+
   describe('get_path_to_config_dir', function () {
     it('Haraka runtime (env.HARAKA=*)', function () {
       process.env.HARAKA = '/etc/'
