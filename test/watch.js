@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -1206,5 +1207,22 @@ describe('watch', function () {
       assert.ok(reader._read_args[file], 'the opted-out reader keeps its slot')
       assert.equal(watchers[0].close_calls, 1)
     })
+  })
+})
+
+describe('a pending reload', function () {
+  it('does not keep the process alive', function () {
+    const script = `
+      import path from 'node:path'
+      import Watch from './lib/watch.js'
+      const dir = path.resolve('test/config')
+      const name = path.join(dir, 'test.ini')
+      const reader = { _read_args: { [name]: { type: 'ini', cb() {} } }, load_config() {}, last_load_error() {} }
+      Watch.dir(reader, dir)
+      Watch.onEvent(reader, dir)('change', 'test.ini')
+    `
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], { timeout: 3000 })
+    assert.equal(child.signal, null, 'still running when the reload delay was due to end')
+    assert.equal(child.status, 0, child.stderr.toString())
   })
 })
