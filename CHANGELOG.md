@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(schema): reload a changed Map or BlockList
+
 ### [2.2.0] - 2026-12-08
 
 - fix(schema): parse email with @haraka/email-address (#106)
