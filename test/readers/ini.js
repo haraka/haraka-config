@@ -1,5 +1,6 @@
 import assert from 'node:assert'
 import { afterEach, beforeEach, describe, it } from 'node:test'
+import { parseIni } from '../../lib/parse.js'
 import * as ini_reader from '../../lib/readers/ini.js'
 
 beforeEach(function () {
@@ -265,5 +266,26 @@ describe('ini', function () {
       for (const k in r.users) seen.push(k)
       assert.deepEqual(seen, ['matt', 'bob'])
     })
+  })
+})
+
+describe('line continuation', function () {
+  it('does not carry a pending continuation into the next section', function () {
+    const { value, issues } = parseIni('t.ini', 'foo = bar \\\n[other]\nbaz = 1')
+    assert.deepEqual(issues, [])
+    assert.equal(value.main.foo, 'bar')
+    assert.deepEqual({ ...value.other }, { baz: '1' })
+  })
+
+  it('keeps a trailing continuation on the last line', function () {
+    const { value, issues } = parseIni('t.ini', 'foo = bar \\')
+    assert.deepEqual(issues, [])
+    assert.equal(value.main.foo, 'bar')
+  })
+
+  it('still joins continued lines', function () {
+    const { value } = parseIni('t.ini', 'foo = a \\\n  b\n[x]\ny = 2')
+    assert.equal(value.main.foo, 'a   b')
+    assert.equal(value.x.y, '2')
   })
 })
