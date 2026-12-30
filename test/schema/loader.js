@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import net from 'node:net'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
 
@@ -401,6 +402,54 @@ describe('loader: library mode', () => {
     await assert.rejects(on.load('missing.ini', smtp, { optional: false }), { code: 'CONFIG_NOT_FOUND' })
     const json = schema({ a: 'int=1' }).toJSONSchema()
     assert.equal(json.type, 'object')
+  })
+
+  it('reload: compares what a Map, Set, RegExp, Date and BlockList hold', async () => {
+    const objects = {
+      x: { map: 'a', set: 'a', regexp: 'a', date: '1', subnet: '10.0.0.0', nested: 'a', order: ['a', 'b'], port: '25' },
+    }
+    const loader = createConfigLoader({ kind: 'objects', objects }, logger().log)
+    const h = await loader.load('x.ini', {
+      '~standard': {
+        version: 1,
+        vendor: 't',
+        validate(input) {
+          const subnet = new net.BlockList()
+          subnet.addSubnet(input.subnet, 8)
+          return {
+            value: {
+              map: new Map([[input.map, 1n]]),
+              order: new Map(input.order.map((k) => [k, 1])),
+              set: new Set([input.set]),
+              regexp: new RegExp(input.regexp),
+              date: new Date(Number(input.date)),
+              subnet,
+              nested: new Map([['k', new Set([input.nested])]]),
+              port: Number(input.port),
+              matcher: () => input.map,
+            },
+          }
+        },
+      },
+    })
+    assert.equal((await loader.reload())[0].status, 'unchanged')
+    for (const edit of [
+      { map: 'b' },
+      { set: 'b' },
+      { regexp: 'b' },
+      { date: '2' },
+      { subnet: '11.0.0.0' },
+      { nested: 'b' },
+      { order: ['b', 'a'] },
+      { map: 'c', port: '26' },
+    ]) {
+      Object.assign(objects.x, edit)
+      const [swapped] = await loader.reload()
+      assert.deepEqual([swapped.status, swapped.changed], ['swapped', Object.keys(edit)])
+    }
+    assert.ok(h.current().value.subnet.check('11.0.0.1'))
+    objects.x.port = '026'
+    assert.equal((await loader.reload())[0].status, 'unchanged')
   })
 
   it('an absent field named like an Object.prototype member is sourced from the default', async () => {
