@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [2.2.1] - 2026-12-30
+
 - fix(schema): reload a changed Map or BlockList
 - fix(ini): parse a continued line before a section header and at EOF
 
