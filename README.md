@@ -399,6 +399,32 @@ handle.subscribe((next, prev) => {})
   `2h`, `90d` or seconds; the value is ms), `bytes` (`64KB`, `25MB`, `1GiB`),
   `secret`, `ip`, `cidr`, `host`, `email`, `url`, `path`, `list`,
   `list<type>`, `enum:a|b`. `Infer<typeof shape>` is the value type.
+- A section can hold data keyed by name instead of fields. A missing section
+  is empty. None of these has a default, `?`, env name or `restart`, so env
+  variables cannot set them.
+  - `map<type>`: every key is an entry of a null-prototype object, checked like
+    a field of `type` (`routes.<key>` in an error). Takes any scalar type; the
+    object form `{ type: 'map<int>', min, max, description }` bounds the values.
+  - `keys`: the keys of a section as a `readonly string[]`, deduplicated. An
+    ini line `key` has no `=`; `key = x` counts too. In json and yaml it is an
+    array of strings or an object whose keys are taken.
+  - `'*'`: the fields of every section the file has that no other entry
+    declares, such as one section per domain. They are returned under their own
+    names, and `Infer` adds an index signature next to the declared keys. An
+    empty ini `main` section is skipped. A `secret` under `*` is listed in
+    `secrets` with `*` for the section name.
+
+  ```js
+  const mail = schema({
+    main: { port: 'int=25' },
+    routes: 'map<ip>', // [routes]  a@b.test = 10.0.0.1
+    limits: { type: 'map<int>', min: 1 }, // [limits]  example.com = 100
+    ignored_ods: 'keys', // [ignored_ods]  one-key-per-line
+    '*': { max: 'int=10', relay: 'bool=false' }, // [example.com]  max = 5
+  })
+  // { main, routes: { 'a@b.test': '10.0.0.1' }, ignored_ods: ['x'], 'example.com': { max: 5, relay: true } }
+  ```
+
 - `schema()` returns a [Standard Schema](https://standardschema.dev) with
   `toJSONSchema()`. A malformed shape throws `ConfigError` `CONFIG_SCHEMA`.
 - A value of `${env:NAME}`, `${env:NAME:-fallback}` or `${file:/path}` is

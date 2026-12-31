@@ -40,6 +40,38 @@ const s = schema(shape)
 const inferred: number = schema({ a: 'int=1' })['~standard'].validate({}) instanceof Promise ? 0 : 1
 const mapped = preprocess(s, (input) => input)
 
+const sections = {
+  main: { port: 'int=25' },
+  routes: 'map<ip>',
+  limits: { type: 'map<int>', min: 1 },
+  ignored_ods: 'keys',
+  '*': { max: 'int=10', relay: 'bool=false', users: 'map<string>' },
+} as const satisfies Shape
+
+type Sections = Infer<typeof sections>
+declare const sec: Sections
+const secPort: number = sec.main.port
+const secRoute: string | undefined = sec.routes['a@b.test']
+const secLimit: number | undefined = sec.limits.x
+const secKeys: readonly string[] = sec.ignored_ods
+const domainMax: number = sec['example.com'].max
+const domainRelay: boolean = sec['example.com'].relay
+const domainUser: string | undefined = sec['example.com'].users.bob
+// @ts-expect-error a limit is a number
+const badLimit: string = sec.limits.x
+// @ts-expect-error a map is read-only
+sec.routes['a'] = 'b'
+// @ts-expect-error keys are frozen
+sec.ignored_ods.push('x')
+// @ts-expect-error a domain has no such field
+sec['example.com'].nope
+// @ts-expect-error not a scalar type
+const badMap = { r: 'map<nope>' } as const satisfies Shape
+// @ts-expect-error a map takes no default
+const mapDefault = { r: 'map<int>=1' } as const satisfies Shape
+const nested: Infer<{ readonly domains: { readonly '*': 'keys' } }> = { domains: { 'a.test': ['x'] } }
+const onlyWildcard: Infer<{ readonly '*': { readonly n: 'int' } }> = { 'a.test': { n: 1 } }
+
 const log = { child: () => log, info() {}, warn() {}, error() {} }
 const loader: ConfigLoader = createConfigLoader({ kind: 'directory', dir: '/etc/haraka', watch: false }, log)
 const handle: Promise<ConfigHandle<Smtp>> = loader.load('smtp.ini', s)
@@ -78,4 +110,26 @@ const env: string = envName('smtp.ini', ['main', 'port'])
 const truth: boolean = v3True('yes')
 const ini: unknown = parseIni('a.ini', 'a=1').value
 
-export { v, wrong, inferred, mapped, reloads, code, env, truth, ini }
+export {
+  secPort,
+  secRoute,
+  secLimit,
+  secKeys,
+  domainMax,
+  domainRelay,
+  domainUser,
+  badLimit,
+  badMap,
+  mapDefault,
+  nested,
+  onlyWildcard,
+  v,
+  wrong,
+  inferred,
+  mapped,
+  reloads,
+  code,
+  env,
+  truth,
+  ini,
+}

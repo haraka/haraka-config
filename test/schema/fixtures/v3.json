@@ -1,0 +1,7 @@
+{
+  "routes": { "a@b.test": "10.0.0.1", "c@d.test": "10.0.0.2", "long@b.test": "10.0.0.3" },
+  "limits": { "example.com": 100, "example.net": "7" },
+  "ignored_ods": ["alpha", "beta", "alpha", "gamma"],
+  "example.com": { "max": 5, "relay": true },
+  "example.net": { "relay": false }
+}
