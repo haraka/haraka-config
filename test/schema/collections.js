@@ -173,7 +173,7 @@ describe('map, keys and wildcard sections', () => {
       additionalProperties: { type: 'integer', minimum: 1, maximum: 1000 },
       description: 'per domain',
     })
-    assert.deepEqual(js.properties?.ignored_ods, { type: 'array', items: { type: 'string' } })
+    assert.deepEqual(js.properties?.ignored_ods, { type: ['array', 'object'], items: { type: 'string' } })
     assert.deepEqual(js.additionalProperties, {
       type: 'object',
       properties: { max: { type: 'integer', default: 10 }, relay: { type: 'boolean', default: false } },
@@ -221,6 +221,20 @@ describe('map, keys and wildcard sections', () => {
     assert.equal((await loader.reload('r.ini'))[0]?.status, 'unchanged')
     writeTree(dir, { 'r.ini': '[routes]\na@b.test = nope\n' })
     assert.equal((await loader.reload('r.ini'))[0]?.status, 'kept-old')
+  })
+
+  it('a section named like a restart field is not that field', async () => {
+    const dir = tmpDir('map')
+    writeTree(dir, { 'r.ini': '[main]\nport = 25\n' })
+    const loader = loaderFor(dir)
+    const s = schema({ main: { port: { type: 'int', default: 25, restart: true } }, '*': { max: 'int=10' } })
+    const h = await loader.load('r.ini', s)
+    writeTree(dir, { 'r.ini': '[main]\nport = 25\n[main.port]\nmax = 1\n' })
+    const [r] = await loader.reload('r.ini')
+    assert.equal(r?.status, 'swapped')
+    assert.deepEqual(plain(h.current().value['main.port']), { max: 1 })
+    writeTree(dir, { 'r.ini': '[main]\nport = 26\n[main.port]\nmax = 1\n' })
+    assert.equal((await loader.reload('r.ini'))[0]?.status, 'restart-required')
   })
 
   it('a reload that holds back a restart field keeps maps bare of a prototype', async () => {

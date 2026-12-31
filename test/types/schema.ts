@@ -69,6 +69,16 @@ sec['example.com'].nope
 const badMap = { r: 'map<nope>' } as const satisfies Shape
 // @ts-expect-error a map takes no default
 const mapDefault = { r: 'map<int>=1' } as const satisfies Shape
+// a hand-built value needs a cast through unknown: the index signature also covers the declared keys
+type Hand = Infer<{ readonly main: { readonly port: 'int=25' }; readonly '*': { readonly max: 'int=10' } }>
+// @ts-expect-error not assignable
+const handBuilt: Hand = { main: { port: 25 }, 'a.test': { max: 10 } }
+// @ts-expect-error not castable directly
+const directCast = { main: { port: 25 }, 'a.test': { max: 10 } } as Hand
+const castBuilt = { main: { port: 25 }, 'a.test': { max: 10 } } as unknown as Hand
+declare const domainName: string
+// a lookup by a string variable is typed as the wildcard section
+const byName: { readonly max: number; readonly relay: boolean } = sec[domainName]
 const nested: Infer<{ readonly domains: { readonly '*': 'keys' } }> = { domains: { 'a.test': ['x'] } }
 const onlyWildcard: Infer<{ readonly '*': { readonly n: 'int' } }> = { 'a.test': { n: 1 } }
 
@@ -123,6 +133,10 @@ export {
   mapDefault,
   nested,
   onlyWildcard,
+  handBuilt,
+  directCast,
+  castBuilt,
+  byName,
   v,
   wrong,
   inferred,

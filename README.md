@@ -412,7 +412,9 @@ handle.subscribe((next, prev) => {})
     declares, such as one section per domain. They are returned under their own
     names, and `Infer` adds an index signature next to the declared keys. An
     empty ini `main` section is skipped. A `secret` under `*` is listed in
-    `secrets` with `*` for the section name.
+    `secrets` with `*` for the section name. The index signature also covers
+    the declared keys, so a hand-built value needs a cast through `unknown`,
+    and a lookup by a `string` variable is typed as the wildcard section.
 
   ```js
   const mail = schema({
