@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- feat(schema): map, keys and wildcard sections
+
 ### [2.2.1] - 2026-12-30
 
 - fix(schema): reload a changed Map or BlockList
