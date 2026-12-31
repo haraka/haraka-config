@@ -203,6 +203,23 @@ describe('map, keys and wildcard sections', () => {
     assert.deepEqual([v.main.port, plain(v.routes), v['a.test'].max], [26, { 'a@b.test': '10.0.0.1' }, 3])
   })
 
+  it('resolves refs in a wildcard section named like an overridden field', async () => {
+    const dir = tmpDir('map')
+    writeTree(dir, { 'r.ini': '[main]\nport=${env:MISSING}\n[main.port]\nmax=${env:LIMIT}\n' })
+    const s = schema({ main: { port: 'int=25' }, '*': { max: 'int=10' } })
+    const loader = loaderFor(dir, { HARAKA_R__MAIN__PORT: '26', LIMIT: '9' })
+    const snap = (await loader.load('r.ini', s)).current()
+    assert.equal(snap.value.main.port, 26)
+    assert.equal(snap.value['main.port'].max, 9)
+    assert.equal(snap.sources.get('main.port'), 'env')
+    assert.equal(snap.sources.get('main.port.max'), 'file')
+    assert.deepEqual(
+      snap.refs.map((ref) => ref.target),
+      ['LIMIT'],
+    )
+    await loader.close()
+  })
+
   it('a reload that adds a key to a map swaps and reports the key', async () => {
     const dir = tmpDir('map')
     writeTree(dir, { 'r.ini': '[routes]\na@b.test = 10.0.0.1\n[ignored_ods]\nx\n' })
