@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [2.3.0] - 2026-12-31
+
 - feat(schema): map, keys and wildcard sections
 
 ### [2.2.1] - 2026-12-30
